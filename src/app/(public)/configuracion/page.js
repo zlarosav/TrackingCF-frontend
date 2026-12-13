@@ -1,0 +1,659 @@
+'use client'
+
+import { Suspense, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
+import axios from 'axios'
+import {
+  User, GraduationCap, Code2, ShieldCheck, ExternalLink, RefreshCw,
+  CheckCircle2, Clock, AlertTriangle, Trash2, Sparkles, ArrowRight
+} from 'lucide-react'
+import { Card } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { VerifiedBadge } from '@/components/VerifiedBadge'
+import { useAuth, getAuthHeaders } from '@/lib/auth'
+
+function formatCountdown(expiresAt, nowMs) {
+  const diff = Math.max(0, Math.floor((new Date(expiresAt).getTime() - nowMs) / 1000))
+  const m = Math.floor(diff / 60)
+  const s = diff % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+function ConfiguracionInner() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const isOnboarding = searchParams.get('onboarding') === '1'
+  const {
+    token, account, profile, handles, activeChallenges, platforms,
+    isAuthenticated, loading, refreshAccount, apiUrl
+  } = useAuth()
+
+  const [form, setForm] = useState({
+    first_name: '',
+    last_name: '',
+    bio: '',
+    university: '',
+    career: '',
+    admission_year: '',
+    graduation_year: '',
+  })
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [profileFeedback, setProfileFeedback] = useState(null)
+
+  const [handleInputs, setHandleInputs] = useState({})
+  const [handleBusy, setHandleBusy] = useState({})
+  const [challengeMap, setChallengeMap] = useState({})
+  const [verifFeedback, setVerifFeedback] = useState({})
+  const [nowMs, setNowMs] = useState(Date.now())
+
+  useEffect(() => {
+    if (!loading && !isAuthenticated) {
+      router.replace('/login')
+    }
+  }, [loading, isAuthenticated, router])
+
+  useEffect(() => {
+    if (!profile) return
+    setForm({
+      first_name: profile.first_name || '',
+      last_name: profile.last_name || '',
+      bio: profile.bio || '',
+      university: profile.university || '',
+      career: profile.career || '',
+      admission_year: profile.admission_year ? String(profile.admission_year) : '',
+      graduation_year: profile.graduation_year ? String(profile.graduation_year) : '',
+    })
+  }, [profile])
+
+  useEffect(() => {
+    const next = {}
+    for (const h of handles || []) {
+      next[h.platform] = h.handle
+    }
+    setHandleInputs(next)
+  }, [handles])
+
+  useEffect(() => {
+    const next = {}
+    for (const ch of activeChallenges || []) {
+      next[ch.platform] = ch
+    }
+    setChallengeMap(next)
+  }, [activeChallenges])
+
+  useEffect(() => {
+    const hasActive = Object.keys(challengeMap).length > 0
+    if (!hasActive) return
+    const id = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [challengeMap])
+
+  const handlesByPlatform = useMemo(() => {
+    const map = {}
+    for (const h of handles || []) map[h.platform] = h
+    return map
+  }, [handles])
+
+  const saveProfile = async (e) => {
+    e.preventDefault()
+    setProfileSaving(true)
+    setProfileFeedback(null)
+    try {
+      const payload = {
+        first_name: form.first_name.trim() || null,
+        last_name: form.last_name.trim() || null,
+        bio: form.bio.trim() || null,
+        university: form.university.trim() || null,
+        career: form.career.trim() || null,
+        admission_year: form.admission_year ? parseInt(form.admission_year, 10) : null,
+        graduation_year: form.graduation_year ? parseInt(form.graduation_year, 10) : null,
+      }
+      await axios.put(`${apiUrl}/account/profile`, payload, { headers: getAuthHeaders(token) })
+      await refreshAccount()
+      setProfileFeedback({ type: 'ok', text: 'Información guardada correctamente.' })
+    } catch (err) {
+      setProfileFeedback({ type: 'err', text: err.response?.data?.error || 'Error al guardar el perfil.' })
+    } finally {
+      setProfileSaving(false)
+    }
+  }
+
+  const saveHandle = async (platform) => {
+    const val = (handleInputs[platform] || '').trim()
+    if (!val) return
+    setHandleBusy((p) => ({ ...p, [platform]: 'saving' }))
+    setVerifFeedback((p) => ({ ...p, [platform]: null }))
+    try {
+      await axios.put(`${apiUrl}/account/handles/${platform}`, { handle: val }, { headers: getAuthHeaders(token) })
+      await refreshAccount()
+      setVerifFeedback((p) => ({ ...p, [platform]: { type: 'ok', text: 'Handle guardado.' } }))
+    } catch (err) {
+      setVerifFeedback((p) => ({ ...p, [platform]: { type: 'err', text: err.response?.data?.error || 'Error al guardar handle.' } }))
+    } finally {
+      setHandleBusy((p) => ({ ...p, [platform]: null }))
+    }
+  }
+
+  const deleteHandle = async (platform) => {
+    setHandleBusy((p) => ({ ...p, [platform]: 'deleting' }))
+    setVerifFeedback((p) => ({ ...p, [platform]: null }))
+    try {
+      await axios.delete(`${apiUrl}/account/handles/${platform}`, { headers: getAuthHeaders(token) })
+      setChallengeMap((prev) => {
+        const copy = { ...prev }
+        delete copy[platform]
+        return copy
+      })
+      await refreshAccount()
+    } catch (err) {
+      setVerifFeedback((p) => ({ ...p, [platform]: { type: 'err', text: err.response?.data?.error || 'Error al eliminar handle.' } }))
+    } finally {
+      setHandleBusy((p) => ({ ...p, [platform]: null }))
+    }
+  }
+
+  const startVerification = async (platform) => {
+    setHandleBusy((p) => ({ ...p, [platform]: 'starting' }))
+    setVerifFeedback((p) => ({ ...p, [platform]: null }))
+    try {
+      const res = await axios.post(`${apiUrl}/account/handles/${platform}/verify/start`, {}, { headers: getAuthHeaders(token) })
+      if (res.data?.success && res.data.data) {
+        setChallengeMap((prev) => ({ ...prev, [platform]: res.data.data }))
+      }
+    } catch (err) {
+      setVerifFeedback((p) => ({ ...p, [platform]: { type: 'err', text: err.response?.data?.error || 'No se pudo iniciar la verificación.' } }))
+    } finally {
+      setHandleBusy((p) => ({ ...p, [platform]: null }))
+    }
+  }
+
+  const checkVerification = async (platform) => {
+    setHandleBusy((p) => ({ ...p, [platform]: 'checking' }))
+    setVerifFeedback((p) => ({ ...p, [platform]: null }))
+    try {
+      const res = await axios.post(`${apiUrl}/account/handles/${platform}/verify/check`, {}, { headers: getAuthHeaders(token) })
+      const data = res.data?.data
+      if (data?.verified) {
+        setChallengeMap((prev) => {
+          const copy = { ...prev }
+          delete copy[platform]
+          return copy
+        })
+        await refreshAccount()
+        setVerifFeedback((p) => ({ ...p, [platform]: { type: 'ok', text: data.message || '¡Handle verificado con éxito!' } }))
+      } else {
+        setVerifFeedback((p) => ({ ...p, [platform]: { type: 'warn', text: data?.message || 'Aún no detectamos tu envío.' } }))
+      }
+    } catch (err) {
+      setVerifFeedback((p) => ({ ...p, [platform]: { type: 'err', text: err.response?.data?.error || 'Error al comprobar envío.' } }))
+    } finally {
+      setHandleBusy((p) => ({ ...p, [platform]: null }))
+    }
+  }
+
+  if (loading || !isAuthenticated || !account) {
+    return (
+      <div className="max-w-4xl mx-auto space-y-4">
+        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
+      </div>
+    )
+  }
+
+  const verifiablePlatforms = (platforms || []).filter((p) => p.verifiable)
+  const otherPlatforms = (platforms || []).filter((p) => !p.verifiable)
+
+  return (
+    <div className="animate-fade-in max-w-4xl mx-auto space-y-6 pb-8">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-title-lg text-on-surface">Configuración de perfil</h1>
+          <p className="text-body-sm text-muted">
+            Cuenta <span className="font-semibold text-on-surface">@{account.username}</span> · Todos los campos son opcionales.
+          </p>
+        </div>
+        <Link href={`/u/${account.username}`}>
+          <Button variant="secondary" size="sm" className="gap-1.5">
+            Ver mi perfil público <ExternalLink className="h-3.5 w-3.5" />
+          </Button>
+        </Link>
+      </div>
+
+      {/* Onboarding banner */}
+      {isOnboarding && (
+        <Card className="rounded-xl p-4 sm:p-5 border border-primary/40 bg-primary/5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <Sparkles className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-body-md font-semibold text-on-surface">¡Bienvenido a TrackingCF!</h2>
+                <p className="text-body-sm text-muted mt-0.5">
+                  Completa tu información personal, académica y tus handles de competidor si lo deseas. Ningún campo es obligatorio y puedes volver aquí cuando quieras.
+                </p>
+              </div>
+            </div>
+            <Link href="/">
+              <Button variant="secondary" size="sm" className="gap-1.5 shrink-0">
+                Omitir por ahora <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          </div>
+        </Card>
+      )}
+
+      {/* Tracking Status Banner */}
+      <Card className="rounded-xl p-4 border border-hairline/60">
+        {account.tracking_status === 'approved' && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-5 w-5 text-trading-up shrink-0" />
+              <div>
+                <p className="text-body-md font-semibold text-on-surface">Tracking activo</p>
+                <p className="text-body-sm text-muted">
+                  Tu cuenta está aprobada y vinculada al leaderboard de TrackingCF.
+                </p>
+              </div>
+            </div>
+            {account.tracked_handle && (
+              <Link href={`/user/${account.tracked_handle}`}>
+                <Button size="sm">Ver mis estadísticas</Button>
+              </Link>
+            )}
+          </div>
+        )}
+
+        {account.tracking_status === 'pending_approval' && (
+          <div className="flex items-start gap-2.5">
+            <Clock className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-body-md font-semibold text-on-surface">Tracking pendiente de aprobación</p>
+              <p className="text-body-sm text-muted">
+                Tu handle de Codeforces ya fue verificado. Un administrador activará tu tracking manualmente desde la consola de administración.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {account.tracking_status === 'rejected' && (
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-5 w-5 text-trading-down shrink-0 mt-0.5" />
+            <div>
+              <p className="text-body-md font-semibold text-on-surface">Solicitud de tracking rechazada</p>
+              <p className="text-body-sm text-muted">
+                Un administrador rechazó la solicitud actual. Si actualizas y verificas tu handle nuevamente, podrá ser revisada otra vez.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {(!account.tracking_status || account.tracking_status === 'none') && (
+          <div className="flex items-start gap-2.5">
+            <ShieldCheck className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+            <div>
+              <p className="text-body-md font-semibold text-on-surface">¿Quieres aparecer en el tracking?</p>
+              <p className="text-body-sm text-muted">
+                Guarda y verifica tu handle de <span className="font-medium text-on-surface">Codeforces</span> más abajo. Una vez verificado, tu solicitud quedará pendiente hasta que un administrador la apruebe manualmente.
+              </p>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* Personal & Academic Form */}
+      <form onSubmit={saveProfile} className="space-y-5">
+        <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
+          <div className="flex items-center gap-2">
+            <User className="h-4 w-4 text-primary" />
+            <h2 className="text-title-sm text-on-surface">Información personal</h2>
+            <span className="text-caption text-muted ml-auto">Opcional</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="block text-body-sm font-medium text-on-surface">Nombre</label>
+              <input
+                type="text"
+                placeholder="Ej. Carlos"
+                value={form.first_name}
+                onChange={(e) => setForm((p) => ({ ...p, first_name: e.target.value }))}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-body-sm font-medium text-on-surface">Apellidos</label>
+              <input
+                type="text"
+                placeholder="Ej. Mendoza López"
+                value={form.last_name}
+                onChange={(e) => setForm((p) => ({ ...p, last_name: e.target.value }))}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-body-sm font-medium text-on-surface">Bio corta</label>
+            <textarea
+              rows={2}
+              maxLength={300}
+              placeholder="Cuéntanos brevemente sobre ti o tus metas en programación competitiva..."
+              value={form.bio}
+              onChange={(e) => setForm((p) => ({ ...p, bio: e.target.value }))}
+              className="w-full rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 py-2 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+            />
+          </div>
+        </Card>
+
+        <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
+          <div className="flex items-center gap-2">
+            <GraduationCap className="h-4 w-4 text-primary" />
+            <h2 className="text-title-sm text-on-surface">Información académica</h2>
+            <span className="text-caption text-muted ml-auto">Opcional</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="block text-body-sm font-medium text-on-surface">Universidad</label>
+              <input
+                type="text"
+                placeholder="Ej. Universidad Nacional de Ingeniería"
+                value={form.university}
+                onChange={(e) => setForm((p) => ({ ...p, university: e.target.value }))}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-body-sm font-medium text-on-surface">Carrera profesional</label>
+              <input
+                type="text"
+                placeholder="Ej. Ciencias de la Computación"
+                value={form.career}
+                onChange={(e) => setForm((p) => ({ ...p, career: e.target.value }))}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-body-sm font-medium text-on-surface">Año de ingreso</label>
+              <input
+                type="number"
+                min="1970"
+                max="2100"
+                placeholder="Ej. 2022"
+                value={form.admission_year}
+                onChange={(e) => setForm((p) => ({ ...p, admission_year: e.target.value }))}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-body-sm font-medium text-on-surface">Año de egreso (o estimado)</label>
+              <input
+                type="number"
+                min="1970"
+                max="2100"
+                placeholder="Ej. 2027"
+                value={form.graduation_year}
+                onChange={(e) => setForm((p) => ({ ...p, graduation_year: e.target.value }))}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div>
+              {profileFeedback && (
+                <p className={`text-body-sm ${profileFeedback.type === 'ok' ? 'text-trading-up' : 'text-trading-down'}`}>
+                  {profileFeedback.text}
+                </p>
+              )}
+            </div>
+            <Button type="submit" disabled={profileSaving}>
+              {profileSaving ? 'Guardando...' : 'Guardar información'}
+            </Button>
+          </div>
+        </Card>
+      </form>
+
+      {/* Competitor Handles — Verifiable */}
+      <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Code2 className="h-4 w-4 text-primary" />
+            <h2 className="text-title-sm text-on-surface">Información de competidor · Jueces verificables</h2>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-caption text-muted">
+            <VerifiedBadge verified size="sm" /> Solo los handles verificados muestran la insignia
+          </span>
+        </div>
+
+        <p className="text-body-sm text-muted">
+          Todos los handles que guardes serán públicos en tu perfil, pero únicamente los verificados mostrarán la insignia de verificación.
+        </p>
+
+        <div className="space-y-3">
+          {verifiablePlatforms.map((p) => {
+            const saved = handlesByPlatform[p.platform]
+            const currentVal = handleInputs[p.platform] ?? ''
+            const busy = handleBusy[p.platform]
+            const challenge = challengeMap[p.platform]
+            const feedback = verifFeedback[p.platform]
+            const isDirty = saved ? saved.handle !== currentVal.trim() : currentVal.trim().length > 0
+
+            return (
+              <div key={p.platform} className="rounded-xl bg-surface-elevated/50 border border-hairline/50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center gap-2 justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-body-md font-semibold text-on-surface">{p.label}</span>
+                    {saved?.is_verified && (
+                      <span className="inline-flex items-center gap-1 text-caption text-primary font-medium">
+                        <VerifiedBadge verified size="sm" /> Verificado
+                      </span>
+                    )}
+                    {p.platform === 'CODEFORCES' && (
+                      <span className="rounded-sm bg-primary/10 text-primary px-1.5 py-0.5 text-[11px] font-medium">
+                        Requerido para tracking
+                      </span>
+                    )}
+                  </div>
+                  {saved && (
+                    <button
+                      type="button"
+                      onClick={() => deleteHandle(p.platform)}
+                      disabled={Boolean(busy)}
+                      className="inline-flex items-center gap-1 text-caption text-muted hover:text-trading-down transition-colors"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Quitar
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    placeholder={`Tu handle en ${p.label}`}
+                    value={currentVal}
+                    onChange={(e) => setHandleInputs((prev) => ({ ...prev, [p.platform]: e.target.value }))}
+                    className="flex-1 min-w-[200px] h-10 rounded-lg bg-surface-card text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                  <Button
+                    type="button"
+                    variant={isDirty ? 'default' : 'secondary'}
+                    disabled={Boolean(busy) || !currentVal.trim()}
+                    onClick={() => saveHandle(p.platform)}
+                    className="h-10"
+                  >
+                    {busy === 'saving' ? 'Guardando...' : 'Guardar'}
+                  </Button>
+                  {saved && !saved.is_verified && !isDirty && !challenge && (
+                    <Button
+                      type="button"
+                      variant="default"
+                      disabled={Boolean(busy)}
+                      onClick={() => startVerification(p.platform)}
+                      className="h-10 gap-1.5"
+                    >
+                      <ShieldCheck className="h-4 w-4" />
+                      {busy === 'starting' ? 'Generando...' : 'Verificar propiedad'}
+                    </Button>
+                  )}
+                </div>
+
+                {challenge && !saved?.is_verified && (
+                  <div className="rounded-lg bg-surface-card border border-primary/40 p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-body-sm font-semibold text-on-surface">
+                        Reto de verificación · {p.label}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono text-caption text-primary">
+                        <Clock className="h-3.5 w-3.5" /> Expira en {formatCountdown(challenge.expires_at, nowMs)}
+                      </span>
+                    </div>
+
+                    <p className="text-body-sm text-body">
+                      {p.verification_mode === 'accepted_only' ? (
+                        <>
+                          Envía una solución <span className="font-semibold text-trading-up">Accepted</span> al siguiente problema gratuito desde tu cuenta <span className="font-mono font-semibold text-on-surface">{challenge.handle}</span>:
+                        </>
+                      ) : (
+                        <>
+                          Envía <span className="font-semibold text-on-surface">cualquier submission</span> (por ejemplo un <span className="font-mono">Compilation Error</span>) al siguiente problema desde tu cuenta <span className="font-mono font-semibold text-on-surface">{challenge.handle}</span>:
+                        </>
+                      )}
+                    </p>
+
+                    <a
+                      href={challenge.problem.problem_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between rounded-lg bg-surface-elevated hover:bg-primary/10 border border-hairline/60 px-3 py-2.5 transition-colors"
+                    >
+                      <div>
+                        <span className="block text-body-md font-semibold text-primary">
+                          {challenge.problem.problem_name}
+                        </span>
+                        <span className="text-caption font-mono text-muted">
+                          {challenge.problem.contest_id ? `${challenge.problem.contest_id} / ` : ''}{challenge.problem.problem_code}
+                        </span>
+                      </div>
+                      <ExternalLink className="h-4 w-4 text-primary shrink-0" />
+                    </a>
+
+                    {p.platform === 'ATCODER' && (
+                      <p className="text-caption text-muted">
+                        Nota: La API pública de AtCoder (Kenkoooo) puede tardar entre 1 y 2 minutos en indexar tu envío.
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={Boolean(busy)}
+                        onClick={() => checkVerification(p.platform)}
+                        className="gap-1.5"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {busy === 'checking' ? 'Comprobando...' : 'Comprobar envío'}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={Boolean(busy)}
+                        onClick={() => startVerification(p.platform)}
+                        className="gap-1.5"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Cambiar problema
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {feedback && (
+                  <p className={`text-body-sm ${
+                    feedback.type === 'ok' ? 'text-trading-up'
+                      : feedback.type === 'warn' ? 'text-amber-500'
+                      : 'text-trading-down'
+                  }`}>
+                    {feedback.text}
+                  </p>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </Card>
+
+      {/* Competitor Handles — Non-verifiable */}
+      <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
+        <div>
+          <h2 className="text-title-sm text-on-surface">Otros jueces (sin verificación automática)</h2>
+          <p className="text-body-sm text-muted mt-0.5">
+            Estos handles se muestran públicamente en tu perfil para que la comunidad pueda encontrarte, pero no cuentan con verificación automática.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {otherPlatforms.map((p) => {
+            const saved = handlesByPlatform[p.platform]
+            const currentVal = handleInputs[p.platform] ?? ''
+            const busy = handleBusy[p.platform]
+            const feedback = verifFeedback[p.platform]
+            return (
+              <div key={p.platform} className="rounded-xl bg-surface-elevated/50 border border-hairline/50 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-body-sm font-semibold text-on-surface">{p.label}</span>
+                  {saved && (
+                    <button
+                      type="button"
+                      onClick={() => deleteHandle(p.platform)}
+                      disabled={Boolean(busy)}
+                      className="text-caption text-muted hover:text-trading-down transition-colors"
+                    >
+                      Quitar
+                    </button>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder={`Handle en ${p.label}`}
+                    value={currentVal}
+                    onChange={(e) => setHandleInputs((prev) => ({ ...prev, [p.platform]: e.target.value }))}
+                    className="flex-1 min-w-0 h-9 rounded-lg bg-surface-card text-body border border-hairline/60 px-2.5 text-body-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={Boolean(busy) || !currentVal.trim()}
+                    onClick={() => saveHandle(p.platform)}
+                    className="h-9"
+                  >
+                    {busy === 'saving' ? '...' : 'Guardar'}
+                  </Button>
+                </div>
+                {feedback && (
+                  <p className={`text-caption ${feedback.type === 'ok' ? 'text-trading-up' : 'text-trading-down'}`}>
+                    {feedback.text}
+                  </p>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+export default function ConfiguracionPage() {
+  return (
+    <Suspense fallback={<div className="max-w-4xl mx-auto space-y-4"><Skeleton className="h-40 w-full rounded-xl" /></div>}>
+      <ConfiguracionInner />
+    </Suspense>
+  )
+}

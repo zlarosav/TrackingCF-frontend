@@ -9,6 +9,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { User, ArrowUpDown, ArrowUp, ArrowDown, Users } from 'lucide-react'
 import StreakBadge from '@/components/StreakBadge'
+import { VerifiedBadge } from '@/components/VerifiedBadge'
 import { getRatingColorClass } from '@/lib/utils'
 import { useUserHoverTrigger } from '@/components/user-hover-card/useUserHoverTrigger'
 
@@ -30,7 +31,12 @@ function SortableHeader({ column, sortBy, sortOrder, onSort, children }) {
 }
 
 function LeaderboardRow({ user, index }) {
-  const handles = [user.leetcode_handle && `LC:${user.leetcode_handle}`, user.atcoder_handle && `AC:${user.atcoder_handle}`, user.codechef_handle && `CC:${user.codechef_handle}`].filter(Boolean)
+  const verifiedMap = user.verified_handles || {}
+  const handles = [
+    user.leetcode_handle && { key: 'LC', label: `LC:${user.leetcode_handle}`, verified: Boolean(verifiedMap.LEETCODE) },
+    user.atcoder_handle && { key: 'AC', label: `AC:${user.atcoder_handle}`, verified: Boolean(verifiedMap.ATCODER) },
+    user.codechef_handle && { key: 'CC', label: `CC:${user.codechef_handle}`, verified: Boolean(verifiedMap.CODECHEF) },
+  ].filter(Boolean)
   const rankColor = index === 0 ? 'text-primary' : index === 1 ? 'text-muted-strong' : index === 2 ? 'text-amber-600' : ''
   const hoverProps = useUserHoverTrigger(user.handle, user)
   return (
@@ -49,11 +55,17 @@ function LeaderboardRow({ user, index }) {
               <Link href={`/user/${user.handle}`} className="hover:underline leading-none">
                 <span className={`text-body-sm sm:text-body-md font-semibold ${getRatingColorClass(user.rating)}`}>{user.handle}</span>
               </Link>
+              <VerifiedBadge verified={Boolean(user.cf_verified)} size="sm" />
               <StreakBadge streak={user.current_streak} isActive={user.streak_active} />
             </div>
             {handles.length > 0 && (
               <div className="flex flex-wrap gap-1 mt-0.5">
-                {handles.map(h => <span key={h} className="rounded-sm bg-surface-elevated px-1 py-0.5 text-[9px] sm:text-[10px] text-muted">{h}</span>)}
+                {handles.map(h => (
+                  <span key={h.key} className="inline-flex items-center gap-0.5 rounded-sm bg-surface-elevated px-1 py-0.5 text-[9px] sm:text-[10px] text-muted">
+                    {h.label}
+                    <VerifiedBadge verified={h.verified} size="xs" />
+                  </span>
+                ))}
               </div>
             )}
           </div>

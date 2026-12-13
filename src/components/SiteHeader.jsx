@@ -1,11 +1,12 @@
 'use client'
 import * as React from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { Menu, X } from "lucide-react"
+import { usePathname, useRouter } from "next/navigation"
+import { Menu, X, User, Settings, LogOut, ChevronDown, Clock } from "lucide-react"
 import { HeaderLogo } from "@/components/HeaderLogo"
 import { ThemeToggle } from "@/components/ThemeToggle"
 import { NotificationBell } from "@/components/NotificationBell"
+import { useAuth } from "@/lib/auth"
 
 const navItems = [
   { href: "/", label: "Inicio" },
@@ -14,28 +15,49 @@ const navItems = [
   { href: "/judges", label: "Jueces" },
   { href: "/competitions", label: "Competiciones" },
   { href: "/communities", label: "Comunidades" },
+  { href: "/about", label: "Acerca de" },
 ]
 
 export function SiteHeader() {
   const [isOpen, setIsOpen] = React.useState(false)
-  const close = () => setIsOpen(false)
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  const close = () => { setIsOpen(false); setMenuOpen(false) }
   const pathname = usePathname()
+  const router = useRouter()
+  const { account, isAuthenticated, loading, logout } = useAuth()
+  const menuRef = React.useRef(null)
+
+  React.useEffect(() => {
+    const onDocClick = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", onDocClick)
+    return () => document.removeEventListener("mousedown", onDocClick)
+  }, [])
+
+  const handleLogout = () => {
+    logout()
+    close()
+    router.push("/")
+  }
 
   return (
     <header className="sticky top-0 z-50 w-full bg-canvas border-b border-hairline/60" style={{ height: 64 }}>
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-5 sm:px-8">
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-6 lg:gap-8">
           <Link href="/" onClick={close} className="flex items-center">
             <HeaderLogo />
           </Link>
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-1">
             {navItems.map(({ href, label }) => {
               const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href)
               return (
                 <Link
                   key={href}
                   href={href}
-                  className={`px-3 py-1.5 text-nav-link text-body hover:text-on-surface transition-colors rounded-sm ${isActive ? 'text-on-surface font-semibold' : ''}`}
+                  className={`px-2.5 py-1.5 text-nav-link text-body hover:text-on-surface transition-colors rounded-sm whitespace-nowrap ${isActive ? 'text-on-surface font-semibold' : ''}`}
                 >
                   {label}
                 </Link>
@@ -46,24 +68,93 @@ export function SiteHeader() {
         <div className="flex items-center gap-2">
           <NotificationBell />
           <ThemeToggle />
-          <Link
-            href="/about"
-            className="hidden sm:inline-flex items-center justify-center h-10 px-5 bg-primary text-on-primary text-btn rounded-md hover:bg-primary-active transition-colors btn-active"
-          >
-            Acerca de
-          </Link>
+
+          {!loading && !isAuthenticated && (
+            <div className="hidden sm:flex items-center gap-2">
+              <Link
+                href="/login"
+                className="inline-flex items-center justify-center h-9 px-3.5 text-body-sm font-medium text-body hover:text-on-surface hover:bg-surface-elevated rounded-md transition-colors"
+              >
+                Ingresar
+              </Link>
+              <Link
+                href="/registro"
+                className="inline-flex items-center justify-center h-9 px-4 bg-primary text-on-primary text-btn rounded-md hover:bg-primary-active transition-colors btn-active"
+              >
+                Registrarse
+              </Link>
+            </div>
+          )}
+
+          {!loading && isAuthenticated && account && (
+            <div className="relative hidden sm:block" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((o) => !o)}
+                className="inline-flex items-center gap-2 h-9 px-3 rounded-md bg-surface-card border border-hairline/60 hover:border-primary/50 text-body-sm font-medium text-on-surface transition-colors"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-primary text-caption font-bold">
+                  {account.username?.charAt(0)?.toUpperCase() || "U"}
+                </span>
+                <span className="max-w-[110px] truncate">{account.username}</span>
+                {account.tracking_status === "pending_approval" && (
+                  <span title="Tracking pendiente de aprobación" className="h-2 w-2 rounded-full bg-amber-400" />
+                )}
+                <ChevronDown className="h-3.5 w-3.5 text-muted" />
+              </button>
+
+              {menuOpen && (
+                <div className="absolute right-0 mt-2 w-56 rounded-xl bg-surface-card border border-hairline/60 shadow-lg py-1.5 z-50">
+                  <div className="px-3 py-2 border-b border-hairline/60">
+                    <p className="text-body-sm font-semibold text-on-surface truncate">@{account.username}</p>
+                    {account.tracking_status === "pending_approval" && (
+                      <p className="inline-flex items-center gap-1 text-[11px] text-amber-500 mt-0.5">
+                        <Clock className="h-3 w-3" /> Tracking pendiente
+                      </p>
+                    )}
+                    {account.tracking_status === "approved" && (
+                      <p className="text-[11px] text-trading-up mt-0.5">Tracking activo</p>
+                    )}
+                  </div>
+                  <Link
+                    href="/configuracion"
+                    onClick={close}
+                    className="flex items-center gap-2 px-3 py-2 text-body-sm text-body hover:text-on-surface hover:bg-surface-elevated transition-colors"
+                  >
+                    <Settings className="h-4 w-4 text-muted" /> Configuración
+                  </Link>
+                  <Link
+                    href={`/u/${account.username}`}
+                    onClick={close}
+                    className="flex items-center gap-2 px-3 py-2 text-body-sm text-body hover:text-on-surface hover:bg-surface-elevated transition-colors"
+                  >
+                    <User className="h-4 w-4 text-muted" /> Mi perfil público
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-body-sm text-trading-down hover:bg-trading-down/10 transition-colors"
+                  >
+                    <LogOut className="h-4 w-4" /> Cerrar sesión
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           <button
-            className="md:hidden flex items-center justify-center h-10 w-10 text-body hover:text-on-surface"
+            className="lg:hidden flex items-center justify-center h-10 w-10 text-body hover:text-on-surface"
             onClick={() => setIsOpen(!isOpen)}
+            aria-label="Menú"
           >
             {isOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </div>
       {isOpen && (
-        <div className="md:hidden border-t border-hairline/60 bg-canvas">
+        <div className="lg:hidden border-t border-hairline/60 bg-canvas">
           <nav className="mx-auto max-w-[1440px] flex flex-col gap-0.5 px-5 py-3">
-            {navItems.concat([{ href: "/about", label: "Acerca de" }]).map(({ href, label }) => (
+            {navItems.map(({ href, label }) => (
               <Link
                 key={href}
                 href={href}
@@ -73,6 +164,51 @@ export function SiteHeader() {
                 {label}
               </Link>
             ))}
+            <div className="mt-2 pt-2 border-t border-hairline/60 flex flex-col gap-1">
+              {!loading && !isAuthenticated && (
+                <>
+                  <Link
+                    href="/login"
+                    onClick={close}
+                    className="px-3 py-2.5 text-body-md text-body hover:text-on-surface hover:bg-surface-card rounded-md transition-colors"
+                  >
+                    Ingresar
+                  </Link>
+                  <Link
+                    href="/registro"
+                    onClick={close}
+                    className="px-3 py-2.5 text-body-md font-semibold text-primary hover:bg-primary/10 rounded-md transition-colors"
+                  >
+                    Registrarse
+                  </Link>
+                </>
+              )}
+              {!loading && isAuthenticated && account && (
+                <>
+                  <Link
+                    href="/configuracion"
+                    onClick={close}
+                    className="px-3 py-2.5 text-body-md text-body hover:text-on-surface hover:bg-surface-card rounded-md transition-colors"
+                  >
+                    Configuración (@{account.username})
+                  </Link>
+                  <Link
+                    href={`/u/${account.username}`}
+                    onClick={close}
+                    className="px-3 py-2.5 text-body-md text-body hover:text-on-surface hover:bg-surface-card rounded-md transition-colors"
+                  >
+                    Mi perfil público
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="text-left px-3 py-2.5 text-body-md text-trading-down hover:bg-trading-down/10 rounded-md transition-colors"
+                  >
+                    Cerrar sesión
+                  </button>
+                </>
+              )}
+            </div>
           </nav>
         </div>
       )}

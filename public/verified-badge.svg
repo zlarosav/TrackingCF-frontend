@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="tcfVerifiedGrad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+  </defs>
+  <path d="M12 1.75L14.66 3.55L17.88 3.63L18.96 6.66L21.52 8.61L20.6 11.7L21.52 14.79L18.96 16.74L17.88 19.77L14.66 19.85L12 21.65L9.34 19.85L6.12 19.77L5.04 16.74L2.48 14.79L3.4 11.7L2.48 8.61L5.04 6.66L6.12 3.63L9.34 3.55L12 1.75Z" fill="url(#tcfVerifiedGrad)"/>
+  <path d="M8.5 12.1L10.85 14.45L15.75 9.35" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

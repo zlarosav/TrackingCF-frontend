@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
-import { Lock, Eye, EyeOff, UserPlus, FileText, Users, LogOut, Filter, X, Calendar, Megaphone, Trash2, RefreshCw, CheckCircle, XCircle, Edit, ChevronDown, ChevronUp, MessageSquare, Search, Shield, Bell as BellIcon } from 'lucide-react';
+import { Lock, Eye, EyeOff, UserPlus, FileText, Users, LogOut, Filter, X, Megaphone, Trash2, RefreshCw, CheckCircle, XCircle, Edit, ChevronDown, ChevronUp, MessageSquare, Search, Shield, UserCheck, Clock } from 'lucide-react';
 import { CreateNotification } from '@/components/admin/CreateNotification';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { VerifiedBadge } from '@/components/VerifiedBadge';
 
 export default function AdminConsole() {
   const [token, setToken] = useState(''); const [isAuthenticated, setIsAuthenticated] = useState(false); const [loading, setLoading] = useState(true);
@@ -19,20 +20,48 @@ export default function AdminConsole() {
   const [expandedIp, setExpandedIp] = useState(null); const [ipLogs, setIpLogs] = useState([]); const [loadingIpLogs, setLoadingIpLogs] = useState(false);
   const [adminActionsOnly, setAdminActionsOnly] = useState(false); const [chatSummary, setChatSummary] = useState([]);
   const [currentBanner, setCurrentBanner] = useState(null); const [bannerMsg, setBannerMsg] = useState(''); const [bannerType, setBannerType] = useState('info'); const [bannerDuration, setBannerDuration] = useState(24);
-  const [backfilling, setBackfilling] = useState(false); const [backfillResult, setBackfillResult] = useState(null);
+  const [backfilling, setBackfilling] = useState(false);
+
+  // Registered Accounts & Manual Tracking Approval state
+  const [accounts, setAccounts] = useState([]);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [accountFilter, setAccountFilter] = useState('pending_approval');
+  const [accountBusy, setAccountBusy] = useState({});
 
   const API = () => process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
   useEffect(() => { const s = localStorage.getItem('admin_token'); if (s) { setToken(s); setIsAuthenticated(true); fetchAll(s) } else setLoading(false) }, []);
-  const fetchAll = async (t) => { setLoading(true); try { if (view === 'users') { await fetchUsers(t); await fetchFlags(t) } else if (view === 'audit') { if (auditViewMode === 'ip') await fetchSummary(t); else await fetchLogs(t, {}) } else if (view === 'announcements') await fetchBanner(t); else if (view === 'chat') await fetchChat(t) } catch (e) { if (e.response?.status === 401) logout() } finally { setLoading(false) } };
-  useEffect(() => { if (isAuthenticated && token) { if (view === 'users') { fetchUsers(token); fetchFlags(token) } if (view === 'audit') { if (auditViewMode === 'ip') fetchSummary(token); else fetchLogs(token, activeFilters) } if (view === 'announcements') fetchBanner(token); if (view === 'chat') fetchChat(token) } }, [view, auditViewMode]);
-  const logout = () => { localStorage.removeItem('admin_token'); setToken(''); setIsAuthenticated(false); setUsers([]); setLogs([]) };
-  const fetchUsers = async (t) => { try { const r = await axios.get(`${API()}/admin/users`, { headers: { Authorization: `Bearer ${t}` } }); setUsers(r.data.data) } catch (_) {} };
+  const fetchAll = async (t) => {
+    setLoading(true);
+    try {
+      await fetchPendingCount(t);
+      if (view === 'users') { await fetchUsers(t); await fetchFlags(t) }
+      else if (view === 'accounts') { await fetchAccounts(t, accountFilter) }
+      else if (view === 'audit') { if (auditViewMode === 'ip') await fetchSummary(t); else await fetchLogs(t, {}) }
+      else if (view === 'announcements') await fetchBanner(t);
+      else if (view === 'chat') await fetchChat(t);
+    } catch (e) { if (e.response?.status === 401) logout() }
+    finally { setLoading(false) }
+  };
+  useEffect(() => {
+    if (isAuthenticated && token) {
+      if (view === 'users') { fetchUsers(token); fetchFlags(token) }
+      if (view === 'accounts') { fetchAccounts(token, accountFilter); fetchPendingCount(token) }
+      if (view === 'audit') { if (auditViewMode === 'ip') fetchSummary(token); else fetchLogs(token, activeFilters) }
+      if (view === 'announcements') fetchBanner(token);
+      if (view === 'chat') fetchChat(token);
+    }
+  }, [view, auditViewMode, accountFilter]);
+
+  const logout = () => { localStorage.removeItem('admin_token'); setToken(''); setIsAuthenticated(false); setUsers([]); setLogs([]); setAccounts([]) };
+  const fetchUsers = async (t) => { try { const r = await axios.get(`${API()}/admin/users`, { headers: { Authorization: `Bearer ${t}` } }); setUsers(r.data.data || []) } catch (_) {} };
+  const fetchPendingCount = async (t) => { try { const r = await axios.get(`${API()}/admin/accounts?status=pending_approval`, { headers: { Authorization: `Bearer ${t}` } }); setPendingCount((r.data.data || []).length) } catch (_) {} };
+  const fetchAccounts = async (t, st = accountFilter) => { try { const r = await axios.get(`${API()}/admin/accounts?status=${encodeURIComponent(st)}`, { headers: { Authorization: `Bearer ${t}` } }); setAccounts(r.data.data || []) } catch (_) {} };
   const fetchFlags = async (t) => { try { const r = await axios.get(`${API()}/admin/feature-flags`, { headers: { Authorization: `Bearer ${t}` } }); setFeatureFlags({ atcoderSubmissions: !!r.data?.data?.atcoderSubmissions }) } catch (_) {} };
-  const fetchLogs = async (t, f) => { try { const p = new URLSearchParams(); ['ip','method','startDate','endDate'].forEach(k => { if (f[k]) p.append(k, f[k]) }); const r = await axios.get(`${API()}/admin/audit-logs?${p}`, { headers: { Authorization: `Bearer ${t}` } }); setLogs(r.data.data) } catch (_) {} };
-  const fetchSummary = async (t) => { setLoading(true); try { const r = await axios.get(`${API()}/admin/audit-summary`, { headers: { Authorization: `Bearer ${t}` } }); setAuditSummary(r.data.data) } catch (_) {} finally { setLoading(false) } };
-  const fetchChat = async (t) => { setLoading(true); try { const r = await axios.get(`${API()}/admin/audit-summary?action=CHAT_QUERY`, { headers: { Authorization: `Bearer ${t}` } }); setChatSummary(r.data.data) } catch (_) {} finally { setLoading(false) } };
-  const fetchBanner = async (t) => { try { const r = await axios.get(`${API()}/notifications`); setCurrentBanner(r.data.data.banner) } catch (_) {} };
-  const toggleIpExpand = async (ip, mode = 'audit') => { if (expandedIp === ip) { setExpandedIp(null); return }; setExpandedIp(ip); setIpLogs([]); setLoadingIpLogs(true); try { const r = await axios.get(`${API()}/admin/audit-logs?ip=${encodeURIComponent(ip)}&limit=10${mode === 'chat' ? '&method=CHAT_QUERY' : ''}`, { headers: { Authorization: `Bearer ${token}` } }); setIpLogs(r.data.data) } catch (_) {} finally { setLoadingIpLogs(false) } };
+  const fetchLogs = async (t, f) => { try { const p = new URLSearchParams(); ['ip','method','startDate','endDate'].forEach(k => { if (f[k]) p.append(k, f[k]) }); const r = await axios.get(`${API()}/admin/audit-logs?${p}`, { headers: { Authorization: `Bearer ${t}` } }); setLogs(r.data.data || []) } catch (_) {} };
+  const fetchSummary = async (t) => { setLoading(true); try { const r = await axios.get(`${API()}/admin/audit-summary`, { headers: { Authorization: `Bearer ${t}` } }); setAuditSummary(r.data.data || []) } catch (_) {} finally { setLoading(false) } };
+  const fetchChat = async (t) => { setLoading(true); try { const r = await axios.get(`${API()}/admin/audit-summary?action=CHAT_QUERY`, { headers: { Authorization: `Bearer ${t}` } }); setChatSummary(r.data.data || []) } catch (_) {} finally { setLoading(false) } };
+  const fetchBanner = async () => { try { const r = await axios.get(`${API()}/notifications`); setCurrentBanner(r.data.data.banner) } catch (_) {} };
+  const toggleIpExpand = async (ip, mode = 'audit') => { if (expandedIp === ip) { setExpandedIp(null); return }; setExpandedIp(ip); setIpLogs([]); setLoadingIpLogs(true); try { const r = await axios.get(`${API()}/admin/audit-logs?ip=${encodeURIComponent(ip)}&limit=10${mode === 'chat' ? '&method=CHAT_QUERY' : ''}`, { headers: { Authorization: `Bearer ${token}` } }); setIpLogs(r.data.data || []) } catch (_) {} finally { setLoadingIpLogs(false) } };
   const applyFilter = (k, v) => { const n = { ...activeFilters, [k]: v }; if (!v) delete n[k]; setActiveFilters(n); setFilters(p => ({ ...p, [k]: v || '' })); fetchLogs(token, n) };
   const clearFilters = () => { setActiveFilters({}); setFilters({ ip: '', method: '', endpoint: '', startDate: '', endDate: '' }); setAdminActionsOnly(false); fetchLogs(token, {}) };
   const toggleFlag = async () => { const n = !featureFlags.atcoderSubmissions; setFeatureSaving(true); try { await axios.put(`${API()}/admin/feature-flags/atcoder-submissions`, { enabled: n }, { headers: { Authorization: `Bearer ${token}` } }); setFeatureFlags(p => ({ ...p, atcoderSubmissions: n })) } catch (_) {} finally { setFeatureSaving(false) } };
@@ -48,7 +77,33 @@ export default function AdminConsole() {
   const closeEditor = () => { setNicknameEditorOpen(false); setEditingUser(null); setNicknameSaving(false) };
   const saveNicknames = async () => { if (!editingUser) return; const cur = editingUser.handle; const d = nicknameForm.newHandle.trim(); if (!d) { alert('Requerido'); return }; setNicknameSaving(true); try { if (d !== cur) await axios.put(`${API()}/admin/users/${cur}/rename`, { newHandle: d }, { headers: { Authorization: `Bearer ${token}` } }); await axios.put(`${API()}/admin/users/${d}/platform-handles`, { leetcodeHandle: nicknameForm.leetcodeHandle.trim() || null, atcoderHandle: nicknameForm.atcoderHandle.trim() || null, codechefHandle: nicknameForm.codechefHandle.trim() || null }, { headers: { Authorization: `Bearer ${token}` } }); fetchUsers(token); closeEditor() } catch (e) { alert(e.response?.data?.error || 'Error'); setNicknameSaving(false) } };
   const filteredUsers = useMemo(() => { const q = userSearch.trim().toLowerCase(); if (!q) return users; return users.filter(u => [u.handle, u.leetcode_handle, u.atcoder_handle, u.codechef_handle].some(v => String(v || '').toLowerCase().includes(q))) }, [users, userSearch]);
-  const handleLogin = async (e) => { e.preventDefault(); setLoginError(''); setLoading(true); try { const r = await axios.post(`${API()}/admin/login`, { username, password }); const t = r.data.token; setToken(t); localStorage.setItem('admin_token', t); setIsAuthenticated(true); await fetchUsers(t); await fetchFlags(t) } catch (e) { setLoginError(e.response?.data?.error || 'Error') } finally { setLoading(false) } };
+  const handleLogin = async (e) => { e.preventDefault(); setLoginError(''); setLoading(true); try { const r = await axios.post(`${API()}/admin/login`, { username, password }); const t = r.data.token; setToken(t); localStorage.setItem('admin_token', t); setIsAuthenticated(true); await Promise.all([fetchUsers(t), fetchFlags(t), fetchPendingCount(t)]) } catch (e) { setLoginError(e.response?.data?.error || 'Error') } finally { setLoading(false) } };
+
+  const approveAccount = async (acc) => {
+    if (!confirm(`¿Aprobar y activar el tracking para @${acc.username}?`)) return;
+    setAccountBusy(p => ({ ...p, [acc.id]: true }));
+    try {
+      await axios.post(`${API()}/admin/accounts/${acc.id}/approve-tracking`, {}, { headers: { Authorization: `Bearer ${token}` } });
+      await Promise.all([fetchAccounts(token, accountFilter), fetchPendingCount(token), fetchUsers(token)]);
+    } catch (e) {
+      alert(e.response?.data?.error || 'Error al aprobar tracking');
+    } finally {
+      setAccountBusy(p => ({ ...p, [acc.id]: false }));
+    }
+  };
+
+  const rejectAccount = async (acc) => {
+    if (!confirm(`¿Rechazar la solicitud de tracking de @${acc.username}?`)) return;
+    setAccountBusy(p => ({ ...p, [acc.id]: true }));
+    try {
+      await axios.post(`${API()}/admin/accounts/${acc.id}/reject-tracking`, {}, { headers: { Authorization: `Bearer ${token}` } });
+      await Promise.all([fetchAccounts(token, accountFilter), fetchPendingCount(token)]);
+    } catch (e) {
+      alert(e.response?.data?.error || 'Error al rechazar solicitud');
+    } finally {
+      setAccountBusy(p => ({ ...p, [acc.id]: false }));
+    }
+  };
 
   if (!isAuthenticated && !loading) return (
     <div className="min-h-screen bg-canvas flex items-center justify-center p-4">
@@ -76,12 +131,20 @@ export default function AdminConsole() {
   );
   if (loading) return <div className="min-h-screen bg-canvas flex items-center justify-center text-body-md text-muted">Cargando...</div>;
 
-  const NavBtn = ({ id, icon: Icon, label }) => (
+  const NavBtn = ({ id, icon: Icon, label, badge }) => (
     <button onClick={() => setView(id)}
       className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-body-md font-medium transition-all whitespace-nowrap ${
         view === id ? 'bg-primary text-on-primary' : 'text-muted hover:text-on-surface hover:bg-surface-elevated'
       }`}>
-      <Icon className="w-4 h-4" />{label}
+      <Icon className="w-4 h-4" />
+      <span>{label}</span>
+      {badge > 0 && (
+        <span className={`ml-1 rounded-full px-1.5 py-0.2 text-[11px] font-bold ${
+          view === id ? 'bg-on-primary/20 text-on-primary' : 'bg-amber-500/20 text-amber-500'
+        }`}>
+          {badge}
+        </span>
+      )}
     </button>
   );
 
@@ -102,6 +165,7 @@ export default function AdminConsole() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
         <div className="flex gap-1.5 mb-6 overflow-x-auto pb-1 rounded-xl bg-surface-card border border-hairline/60 p-1 w-fit">
           <NavBtn id="users" icon={Users} label="Usuarios" />
+          <NavBtn id="accounts" icon={UserCheck} label="Cuentas" badge={pendingCount} />
           <NavBtn id="audit" icon={FileText} label="Auditoría" />
           <NavBtn id="chat" icon={MessageSquare} label="Chat IA" />
           <NavBtn id="announcements" icon={Megaphone} label="Anuncios" />
@@ -270,6 +334,138 @@ export default function AdminConsole() {
           )}
         </div>}
 
+        {view === 'accounts' && <div className="space-y-4">
+          <div className="rounded-xl bg-surface-card p-4 border border-hairline/60 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <UserCheck className="w-5 h-5 text-primary" />
+              <div>
+                <h2 className="text-body-md font-semibold text-on-surface">Aprobación manual de Tracking</h2>
+                <p className="text-caption text-muted">Las cuentas verificadas esperan tu aprobación manual para iniciar el tracking.</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="flex rounded-lg bg-surface-elevated p-0.5">
+                {[
+                  { id: 'pending_approval', label: 'Pendientes' },
+                  { id: 'approved', label: 'Aprobadas' },
+                  { id: 'all', label: 'Todas' },
+                ].map(opt => (
+                  <button key={opt.id} onClick={() => setAccountFilter(opt.id)}
+                    className={`px-3 py-1.5 rounded-md text-body-sm font-medium transition-all ${
+                      accountFilter === opt.id ? 'bg-primary text-on-primary' : 'text-muted hover:text-on-surface'
+                    }`}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <button onClick={() => { fetchAccounts(token, accountFilter); fetchPendingCount(token) }}
+                className="p-2 rounded-lg bg-surface-elevated text-muted hover:text-on-surface transition-colors" title="Refrescar">
+                <RefreshCw className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-surface-card border border-hairline/60 overflow-hidden">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-surface-elevated">
+                    <TableHead className="text-caption uppercase text-muted font-medium">Cuenta</TableHead>
+                    <TableHead className="text-caption uppercase text-muted font-medium">Perfil</TableHead>
+                    <TableHead className="text-caption uppercase text-muted font-medium">Handles</TableHead>
+                    <TableHead className="text-caption uppercase text-muted font-medium">Estado</TableHead>
+                    <TableHead className="text-caption uppercase text-muted font-medium text-right">Acciones</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {accounts.map(acc => {
+                    const cfHandle = (acc.handles || []).find(h => h.platform === 'CODEFORCES');
+                    const canApprove = Boolean(cfHandle?.is_verified) && acc.tracking_status !== 'approved';
+                    const fullName = [acc.profile?.first_name, acc.profile?.last_name].filter(Boolean).join(' ');
+                    return (
+                      <TableRow key={acc.id} className="hover:bg-surface-elevated/30 transition-colors border-t border-hairline/60">
+                        <TableCell className="py-3.5 px-4">
+                          <div className="text-body-md font-semibold text-on-surface">@{acc.username}</div>
+                          <div className="text-caption text-muted">{acc.email}</div>
+                          <div className="text-[11px] text-muted mt-0.5">{new Date(acc.created_at).toLocaleDateString()}</div>
+                        </TableCell>
+                        <TableCell className="py-3.5 px-4">
+                          {fullName && <div className="text-body-sm text-on-surface">{fullName}</div>}
+                          {acc.profile?.university && <div className="text-caption text-muted">{acc.profile.university}</div>}
+                          {acc.profile?.career && <div className="text-caption text-muted">{acc.profile.career}</div>}
+                          {!fullName && !acc.profile?.university && <span className="text-caption text-muted">—</span>}
+                        </TableCell>
+                        <TableCell className="py-3.5 px-4">
+                          <div className="flex flex-wrap gap-1.5">
+                            {(acc.handles || []).map(h => (
+                              <span key={h.platform} className="inline-flex items-center gap-1 rounded-sm bg-surface-elevated px-2 py-0.5 text-caption text-on-surface">
+                                <span className="text-muted">{h.platform}:</span>
+                                <span className="font-medium">{h.handle}</span>
+                                <VerifiedBadge verified={h.is_verified} size="xs" />
+                              </span>
+                            ))}
+                            {!(acc.handles || []).length && <span className="text-caption text-muted">Sin handles</span>}
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-3.5 px-4">
+                          {acc.tracking_status === 'approved' && (
+                            <span className="inline-flex items-center gap-1 rounded-sm bg-trading-up/10 text-trading-up px-2 py-0.5 text-caption font-medium">
+                              <CheckCircle className="w-3 h-3" /> Aprobado
+                            </span>
+                          )}
+                          {acc.tracking_status === 'pending_approval' && (
+                            <span className="inline-flex items-center gap-1 rounded-sm bg-amber-500/15 text-amber-500 px-2 py-0.5 text-caption font-medium">
+                              <Clock className="w-3 h-3" /> Pendiente
+                            </span>
+                          )}
+                          {acc.tracking_status === 'rejected' && (
+                            <span className="inline-flex items-center gap-1 rounded-sm bg-trading-down/10 text-trading-down px-2 py-0.5 text-caption font-medium">
+                              <XCircle className="w-3 h-3" /> Rechazado
+                            </span>
+                          )}
+                          {(!acc.tracking_status || acc.tracking_status === 'none') && (
+                            <span className="text-caption text-muted">Sin solicitar</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="py-3.5 px-4">
+                          <div className="flex justify-end gap-1.5">
+                            {canApprove && (
+                              <button
+                                onClick={() => approveAccount(acc)}
+                                disabled={Boolean(accountBusy[acc.id])}
+                                className="px-3 py-1.5 rounded-md bg-trading-up text-on-primary text-caption font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity"
+                              >
+                                {accountBusy[acc.id] ? '...' : 'Aprobar Tracking'}
+                              </button>
+                            )}
+                            {acc.tracking_status === 'pending_approval' && (
+                              <button
+                                onClick={() => rejectAccount(acc)}
+                                disabled={Boolean(accountBusy[acc.id])}
+                                className="px-3 py-1.5 rounded-md border border-trading-down/40 text-trading-down hover:bg-trading-down/10 text-caption font-medium disabled:opacity-40 transition-colors"
+                              >
+                                Rechazar
+                              </button>
+                            )}
+                            {!canApprove && acc.tracking_status !== 'pending_approval' && (
+                              <span className="text-caption text-muted">
+                                {acc.tracking_status === 'approved' ? (acc.tracked_handle || 'Activo') : 'Sin CF verificado'}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                  {!accounts.length && (
+                    <TableRow><TableCell colSpan="5" className="py-10 text-center text-body-md text-muted">No hay cuentas en esta vista.</TableCell></TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        </div>}
+
         {view === 'audit' && <div className="space-y-4">
           <div className="rounded-xl bg-surface-card p-4 border border-hairline/60 space-y-3">
             <div className="flex flex-wrap items-center gap-3">
@@ -335,7 +531,7 @@ export default function AdminConsole() {
                               <span className="text-muted font-mono w-24 shrink-0">{new Date(l.timestamp).toLocaleString()}</span>
                               <span className={`font-medium px-1.5 rounded-sm text-caption ${
                                 l.action.includes('DELETE') ? 'bg-trading-down/10 text-trading-down' :
-                                l.action.includes('CREATE') ? 'bg-trading-up/10 text-trading-up' :
+                                l.action.includes('CREATE') || l.action.includes('APPROVE') ? 'bg-trading-up/10 text-trading-up' :
                                 l.action.includes('LOGIN') ? 'bg-primary/10 text-primary' :
                                 'bg-surface-elevated text-muted'
                               }`}>{l.action}</span>
@@ -368,7 +564,7 @@ export default function AdminConsole() {
                         <TableCell className="py-3 px-4">
                           <span className={`text-caption font-medium ${
                             l.action?.includes('DELETE') ? 'text-trading-down' :
-                            l.action?.includes('CREATE') ? 'text-trading-up' :
+                            l.action?.includes('CREATE') || l.action?.includes('APPROVE') ? 'text-trading-up' :
                             l.action?.includes('LOGIN') ? 'text-primary' :
                             'text-muted'
                           }`}>{l.action}</span>

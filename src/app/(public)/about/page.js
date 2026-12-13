@@ -140,7 +140,11 @@ export default function AboutPage() {
             </CardTitle>
             <div className="space-y-3">
               <p className="text-body-md text-muted">Código abierto. Contribuciones y forks bienvenidos.</p>
-              {[{ label: "Frontend", url: "https://github.com/zlarosav/TrackingCF-frontend" }, { label: "Backend", url: "https://github.com/zlarosav/TrackingCF-backend" }].map(r => (
+              {[
+                { label: "Frontend", url: "https://github.com/zlarosav/TrackingCF-frontend" },
+                { label: "Backend (Go)", url: "https://github.com/zlarosav/TrackingCF-backend" },
+                { label: "Database (SQL)", url: "https://github.com/zlarosav/TrackingCF-database" },
+              ].map(r => (
                 <a key={r.label} href={r.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between rounded-md bg-surface-elevated p-3 transition-colors hover:bg-surface-elevated/80">
                   <div className="flex items-center gap-2">
                     <Github className="h-4 w-4 text-muted" />
@@ -170,7 +174,7 @@ export default function AboutPage() {
           <Card className="rounded-xl p-5 sm:p-6">
             <CardTitle className="text-title-sm text-on-surface mb-4">Tecnologías</CardTitle>
             <div className="flex flex-wrap gap-2">
-              {['Next.js 14','React','Tailwind CSS','Node.js','Express','MySQL','Puppeteer','Recharts'].map(t => (
+              {['Next.js 14','React','Tailwind CSS','Go (Golang)','Gin','PostgreSQL 18','Gemini AI','Recharts','Cloudflare Pages'].map(t => (
                 <Badge key={t} variant="secondary" className="text-caption px-2 py-1">{t}</Badge>
               ))}
             </div>

@@ -9,11 +9,24 @@ import { apiClient } from '@/lib/api'
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, User, Medal, Calendar, Award, Flame } from 'lucide-react'
+import { ArrowLeft, User, Medal, Calendar, Award, Flame, GraduationCap } from 'lucide-react'
 import StreakBadge from '@/components/StreakBadge'
+import { VerifiedBadge } from '@/components/VerifiedBadge'
 import { getRatingColorClass } from '@/lib/utils'
 import UserTabs from '@/components/user/UserTabs'
 import { Card } from "@/components/ui/card"
+
+const PLATFORM_DISPLAY = {
+  LEETCODE: { label: 'LeetCode', icon: '/leetcode.svg', url: (h) => `https://leetcode.com/u/${h}` },
+  ATCODER: { label: 'AtCoder', icon: '/atcoder.svg', url: (h) => `https://atcoder.jp/users/${h}` },
+  CODECHEF: { label: 'CodeChef', icon: '/codechef.svg', url: (h) => `https://www.codechef.com/users/${h}` },
+  VJUDGE: { label: 'VJudge', url: (h) => `https://vjudge.net/user/${h}` },
+  USACO: { label: 'USACO', url: null },
+  BLITZCODING: { label: 'Blitzcoding', url: (h) => `https://blitzcoding.com/${h}` },
+  KATTIS: { label: 'Kattis', url: (h) => `https://open.kattis.com/users/${h}` },
+  SPOJ: { label: 'SPOJ', url: (h) => `https://www.spoj.com/users/${h}` },
+  CSES: { label: 'CSES', url: null },
+}
 
 export default function UserPage({ params }) {
   const { handle } = params
@@ -56,15 +69,46 @@ export default function UserPage({ params }) {
     </Card>
   )
 
-  const platforms = [
-    user.leetcode_handle && { label: 'LeetCode', handle: user.leetcode_handle, icon: '/leetcode.svg' },
-    user.atcoder_handle && { label: 'AtCoder', handle: user.atcoder_handle, icon: '/atcoder.svg' },
-    user.codechef_handle && { label: 'CodeChef', handle: user.codechef_handle, icon: '/codechef.svg' },
-  ].filter(Boolean)
+  const verifiedMap = {}
+  for (const ph of user.public_handles || []) {
+    if (ph.is_verified) verifiedMap[ph.platform] = true
+  }
+
+  const secondaryHandles = (user.public_handles && user.public_handles.length > 0)
+    ? user.public_handles
+        .filter((ph) => ph.platform !== 'CODEFORCES')
+        .map((ph) => {
+          const meta = PLATFORM_DISPLAY[ph.platform] || { label: ph.platform, url: null }
+          return {
+            key: ph.platform,
+            label: meta.label,
+            handle: ph.handle,
+            icon: meta.icon,
+            url: meta.url ? meta.url(ph.handle) : null,
+            verified: Boolean(ph.is_verified),
+          }
+        })
+    : [
+        user.leetcode_handle && { key: 'LEETCODE', label: 'LeetCode', handle: user.leetcode_handle, icon: '/leetcode.svg', url: `https://leetcode.com/u/${user.leetcode_handle}`, verified: Boolean(verifiedMap.LEETCODE) },
+        user.atcoder_handle && { key: 'ATCODER', label: 'AtCoder', handle: user.atcoder_handle, icon: '/atcoder.svg', url: `https://atcoder.jp/users/${user.atcoder_handle}`, verified: Boolean(verifiedMap.ATCODER) },
+        user.codechef_handle && { key: 'CODECHEF', label: 'CodeChef', handle: user.codechef_handle, icon: '/codechef.svg', url: `https://www.codechef.com/users/${user.codechef_handle}`, verified: Boolean(verifiedMap.CODECHEF) },
+      ].filter(Boolean)
+
+  const accProfile = user.account_profile
+  const fullName = accProfile ? [accProfile.first_name, accProfile.last_name].filter(Boolean).join(' ') : ''
+  const academicParts = accProfile
+    ? [
+        accProfile.university,
+        accProfile.career,
+        accProfile.admission_year || accProfile.graduation_year
+          ? `${accProfile.admission_year || '?'} – ${accProfile.graduation_year || 'Actual'}`
+          : null,
+      ].filter(Boolean)
+    : []
 
   return (
     <div className="animate-fade-in space-y-5 max-w-5xl mx-auto">
-      {/* Profile header — Binance trader profile style */}
+      {/* Profile header */}
       <Card className="rounded-xl overflow-hidden">
         <div className="bg-gradient-to-r from-primary/10 to-transparent h-1" />
         <div className="p-5">
@@ -85,6 +129,7 @@ export default function UserPage({ params }) {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className={`text-title-lg text-on-surface ${getRatingColorClass(user?.rating)?.replace('font-', '') || ''}`}>{handle}</h1>
+                <VerifiedBadge verified={Boolean(user?.cf_verified)} size="md" />
                 {user?.rating && <Badge variant="secondary" className="font-medium text-caption">{user.rank}</Badge>}
                 <a href={`https://codeforces.com/profile/${handle}`} target="_blank" rel="noopener noreferrer">
                   <Button variant="default" size="sm" className="h-8 gap-1.5 px-3 text-body-sm">
@@ -92,7 +137,28 @@ export default function UserPage({ params }) {
                     Codeforces
                   </Button>
                 </a>
+                {accProfile?.username && (
+                  <Link href={`/u/${accProfile.username}`}>
+                    <Button variant="secondary" size="sm" className="h-8 text-body-sm">
+                      @{accProfile.username}
+                    </Button>
+                  </Link>
+                )}
               </div>
+
+              {(fullName || accProfile?.bio || academicParts.length > 0) && (
+                <div className="mt-2 space-y-1">
+                  {fullName && <p className="text-body-sm font-medium text-on-surface">{fullName}</p>}
+                  {accProfile?.bio && <p className="text-body-sm text-body">{accProfile.bio}</p>}
+                  {academicParts.length > 0 && (
+                    <p className="inline-flex items-center gap-1.5 text-caption text-muted">
+                      <GraduationCap className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span>{academicParts.join(' · ')}</span>
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-3 text-body-sm text-muted mt-1.5">
                 {user?.rating && (
                   <>
@@ -117,13 +183,22 @@ export default function UserPage({ params }) {
                   </>
                 )}
               </div>
-              {platforms.length > 0 && (
+              {secondaryHandles.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mt-2">
-                  {platforms.map(({ label, handle: h, icon }) => (
-                    <span key={label} className="inline-flex items-center gap-1 rounded-sm bg-surface-elevated px-1.5 py-0.5 text-[11px] text-muted">
-                      <img src={icon} alt={label} className="h-3 w-3 object-contain" />{h}
-                    </span>
-                  ))}
+                  {secondaryHandles.map(({ key, label, handle: h, icon, url, verified }) => {
+                    const inner = (
+                      <span className="inline-flex items-center gap-1 rounded-sm bg-surface-elevated px-2 py-0.5 text-[11px] text-muted hover:text-on-surface transition-colors">
+                        {icon ? <img src={icon} alt={label} className="h-3 w-3 object-contain" /> : <span className="font-medium text-on-surface/70">{label}:</span>}
+                        <span>{h}</span>
+                        <VerifiedBadge verified={verified} size="xs" />
+                      </span>
+                    )
+                    return url ? (
+                      <a key={key} href={url} target="_blank" rel="noopener noreferrer">{inner}</a>
+                    ) : (
+                      <span key={key}>{inner}</span>
+                    )
+                  })}
                 </div>
               )}
             </div>
