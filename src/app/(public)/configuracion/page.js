@@ -6,13 +6,26 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import axios from 'axios'
 import {
   User, GraduationCap, Code2, ShieldCheck, ExternalLink, RefreshCw,
-  CheckCircle2, Clock, AlertTriangle, Trash2, Sparkles, ArrowRight
+  CheckCircle2, Clock, AlertTriangle, Trash2, Sparkles, ArrowRight, Copy, Check
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { VerifiedBadge } from '@/components/VerifiedBadge'
 import { useAuth, getAuthHeaders } from '@/lib/auth'
+
+const PROFILE_TOKEN_INSTRUCTIONS = {
+  ATCODER: {
+    field: 'Affiliation',
+    url: 'https://atcoder.jp/settings',
+    linkLabel: 'Abrir configuración de AtCoder',
+  },
+  LEETCODE: {
+    field: 'Summary (About Me) o Name',
+    url: 'https://leetcode.com/profile/',
+    linkLabel: 'Abrir perfil de LeetCode',
+  },
+}
 
 function formatCountdown(expiresAt, nowMs) {
   const diff = Math.max(0, Math.floor((new Date(expiresAt).getTime() - nowMs) / 1000))
@@ -46,7 +59,16 @@ function ConfiguracionInner() {
   const [handleBusy, setHandleBusy] = useState({})
   const [challengeMap, setChallengeMap] = useState({})
   const [verifFeedback, setVerifFeedback] = useState({})
+  const [copiedPlatform, setCopiedPlatform] = useState(null)
   const [nowMs, setNowMs] = useState(Date.now())
+
+  const copyToken = async (platform, code) => {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopiedPlatform(platform)
+      setTimeout(() => setCopiedPlatform((cur) => (cur === platform ? null : cur)), 2000)
+    } catch (_) {}
+  }
 
   useEffect(() => {
     if (!loading && !isAuthenticated) {
@@ -511,64 +533,108 @@ function ConfiguracionInner() {
                       </span>
                     </div>
 
-                    <p className="text-body-sm text-body">
-                      {p.verification_mode === 'accepted_only' ? (
+                    {p.verification_mode === 'profile_token' && challenge.verification_token ? (() => {
+                      const info = PROFILE_TOKEN_INSTRUCTIONS[p.platform] || {
+                        field: 'perfil público',
+                        url: p.profile_url_prefix ? `${p.profile_url_prefix}${challenge.handle}` : '#',
+                        linkLabel: `Abrir ${p.label}`,
+                      }
+                      return (
                         <>
-                          Envía una solución <span className="font-semibold text-trading-up">Accepted</span> al siguiente problema gratuito desde tu cuenta <span className="font-mono font-semibold text-on-surface">{challenge.handle}</span>:
+                          <p className="text-body-sm text-body">
+                            Pega temporalmente el siguiente código en el campo <span className="font-semibold text-on-surface">{info.field}</span> de tu cuenta <span className="font-mono font-semibold text-on-surface">{challenge.handle}</span>, guarda los cambios y presiona <span className="font-semibold text-on-surface">Comprobar perfil</span>. Después de verificar puedes borrarlo.
+                          </p>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-elevated border border-hairline/60 px-3.5 py-2.5">
+                            <span className="font-mono text-title-sm tracking-wider font-bold text-primary select-all">
+                              {challenge.verification_token}
+                            </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => copyToken(p.platform, challenge.verification_token)}
+                              className="h-8 gap-1.5"
+                            >
+                              {copiedPlatform === p.platform ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-trading-up" /> Copiado
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" /> Copiar código
+                                </>
+                              )}
+                            </Button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={Boolean(busy)}
+                              onClick={() => checkVerification(p.platform)}
+                              className="gap-1.5"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              {busy === 'checking' ? 'Comprobando...' : 'Comprobar perfil'}
+                            </Button>
+                            <a href={info.url} target="_blank" rel="noopener noreferrer">
+                              <Button type="button" size="sm" variant="secondary" className="gap-1.5">
+                                {info.linkLabel} <ExternalLink className="h-3.5 w-3.5" />
+                              </Button>
+                            </a>
+                          </div>
                         </>
-                      ) : (
-                        <>
+                      )
+                    })() : challenge.problem ? (
+                      <>
+                        <p className="text-body-sm text-body">
                           Envía <span className="font-semibold text-on-surface">cualquier submission</span> (por ejemplo un <span className="font-mono">Compilation Error</span>) al siguiente problema desde tu cuenta <span className="font-mono font-semibold text-on-surface">{challenge.handle}</span>:
-                        </>
-                      )}
-                    </p>
+                        </p>
 
-                    <a
-                      href={challenge.problem.problem_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-between rounded-lg bg-surface-elevated hover:bg-primary/10 border border-hairline/60 px-3 py-2.5 transition-colors"
-                    >
-                      <div>
-                        <span className="block text-body-md font-semibold text-primary">
-                          {challenge.problem.problem_name}
-                        </span>
-                        <span className="text-caption font-mono text-muted">
-                          {challenge.problem.contest_id ? `${challenge.problem.contest_id} / ` : ''}{challenge.problem.problem_code}
-                        </span>
-                      </div>
-                      <ExternalLink className="h-4 w-4 text-primary shrink-0" />
-                    </a>
+                        <a
+                          href={challenge.problem.problem_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-between rounded-lg bg-surface-elevated hover:bg-primary/10 border border-hairline/60 px-3 py-2.5 transition-colors"
+                        >
+                          <div>
+                            <span className="block text-body-md font-semibold text-primary">
+                              {challenge.problem.problem_name}
+                            </span>
+                            <span className="text-caption font-mono text-muted">
+                              {challenge.problem.contest_id ? `${challenge.problem.contest_id} / ` : ''}{challenge.problem.problem_code}
+                            </span>
+                          </div>
+                          <ExternalLink className="h-4 w-4 text-primary shrink-0" />
+                        </a>
 
-                    {p.platform === 'ATCODER' && (
-                      <p className="text-caption text-muted">
-                        Nota: La API pública de AtCoder (Kenkoooo) puede tardar entre 1 y 2 minutos en indexar tu envío.
-                      </p>
-                    )}
-
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={Boolean(busy)}
-                        onClick={() => checkVerification(p.platform)}
-                        className="gap-1.5"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {busy === 'checking' ? 'Comprobando...' : 'Comprobar envío'}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        disabled={Boolean(busy)}
-                        onClick={() => startVerification(p.platform)}
-                        className="gap-1.5"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        Cambiar problema
-                      </Button>
-                    </div>
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={Boolean(busy)}
+                            onClick={() => checkVerification(p.platform)}
+                            className="gap-1.5"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {busy === 'checking' ? 'Comprobando...' : 'Comprobar envío'}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={Boolean(busy)}
+                            onClick={() => startVerification(p.platform)}
+                            className="gap-1.5"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            Cambiar problema
+                          </Button>
+                        </div>
+                      </>
+                    ) : null}
                   </div>
                 )}
 
