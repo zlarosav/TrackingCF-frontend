@@ -1,44 +1,95 @@
 'use client'
 
 import { useState } from 'react'
+import ProfileGeneralTab from './tabs/ProfileGeneralTab'
 import GeneralTab from './tabs/GeneralTab'
 import SubmissionsTable from './tabs/SubmissionsTable'
 import MetricsTab from './tabs/MetricsTab'
 import ChatTab from './tabs/ChatTab'
 import ContestsTab from './tabs/ContestsTab'
 import { motion, AnimatePresence } from 'framer-motion'
-import { LayoutDashboard, List, BarChart2, MessageSquare, Trophy } from 'lucide-react'
+import { User, Activity, List, BarChart2, MessageSquare, Trophy } from 'lucide-react'
 
-export default function UserTabs({ user, submissions, stats, handle }) {
-  const [activeTab, setActiveTab] = useState('general')
+export default function UserTabs({
+  user,
+  accountProfile = null,
+  submissions = [],
+  stats = null,
+  handle = null,
+  hasTracking = true,
+  defaultTab = 'general',
+}) {
+  const [activeTab, setActiveTab] = useState(defaultTab)
+
   const tabs = [
-    { id: 'general', label: 'General', icon: LayoutDashboard },
-    { id: 'submissions', label: 'Envíos', icon: List },
-    { id: 'metrics', label: 'Métricas', icon: BarChart2 },
-    { id: 'contests', label: 'Contests', icon: Trophy },
-    { id: 'chat', label: 'Chat AI', icon: MessageSquare },
+    { id: 'general', label: 'General', icon: User },
+    ...(hasTracking
+      ? [
+          { id: 'activity', label: 'Actividad', icon: Activity },
+          { id: 'submissions', label: 'Envíos', icon: List },
+          { id: 'metrics', label: 'Métricas', icon: BarChart2 },
+          { id: 'contests', label: 'Contests', icon: Trophy },
+          { id: 'chat', label: 'Chat AI', icon: MessageSquare },
+        ]
+      : []),
   ]
+
+  const currentTab = tabs.some((t) => t.id === activeTab) ? activeTab : 'general'
+
   return (
     <div className="w-full space-y-5">
       <div className="flex rounded-xl bg-surface-card border border-hairline/60 p-0.5 overflow-x-auto">
         {tabs.map(({ id, label, icon: Icon }) => {
-          const active = activeTab === id
+          const active = currentTab === id
           return (
-            <button key={id} onClick={() => setActiveTab(id)}
-              className={`relative flex items-center gap-1.5 px-4 py-2 text-body-md font-medium rounded-lg transition-all whitespace-nowrap ${active ? 'text-on-primary' : 'text-muted hover:text-on-surface'}`}>
-              {active && <motion.div layoutId="activeTabProfile" className="absolute inset-0 bg-primary rounded-lg" transition={{ type: "spring", bounce: 0.2, duration: 0.4 }} />}
-              <span className="relative z-10 flex items-center gap-1.5"><Icon className="h-4 w-4" /><span className="hidden sm:inline">{label}</span></span>
+            <button
+              key={id}
+              onClick={() => setActiveTab(id)}
+              className={`relative flex items-center gap-1.5 px-4 py-2 text-body-md font-medium rounded-lg transition-all whitespace-nowrap ${
+                active ? 'text-on-primary' : 'text-muted hover:text-on-surface'
+              }`}
+            >
+              {active && (
+                <motion.div
+                  layoutId="activeTabProfile"
+                  className="absolute inset-0 bg-primary rounded-lg"
+                  transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }}
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <Icon className="h-4 w-4" />
+                <span className="hidden sm:inline">{label}</span>
+              </span>
             </button>
           )
         })}
       </div>
       <AnimatePresence mode="wait">
-        <motion.div key={activeTab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
-          {activeTab === 'general' && <GeneralTab user={user} stats={stats} submissions={submissions} handle={handle} />}
-          {activeTab === 'submissions' && <SubmissionsTable submissions={submissions} />}
-          {activeTab === 'metrics' && <MetricsTab stats={stats} handle={handle} />}
-          {activeTab === 'contests' && <ContestsTab handle={handle} />}
-          {activeTab === 'chat' && <ChatTab handle={handle} userAvatar={user?.avatar_url} />}
+        <motion.div
+          key={currentTab}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.2 }}
+        >
+          {currentTab === 'general' && (
+            <ProfileGeneralTab accountProfile={accountProfile} user={user} />
+          )}
+          {currentTab === 'activity' && hasTracking && (
+            <GeneralTab user={user} stats={stats} submissions={submissions} handle={handle} />
+          )}
+          {currentTab === 'submissions' && hasTracking && (
+            <SubmissionsTable submissions={submissions} />
+          )}
+          {currentTab === 'metrics' && hasTracking && (
+            <MetricsTab stats={stats} handle={handle} />
+          )}
+          {currentTab === 'contests' && hasTracking && (
+            <ContestsTab handle={handle} />
+          )}
+          {currentTab === 'chat' && hasTracking && (
+            <ChatTab handle={handle} userAvatar={user?.avatar_url} />
+          )}
         </motion.div>
       </AnimatePresence>
     </div>

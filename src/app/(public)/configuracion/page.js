@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import axios from 'axios'
 import {
   User, GraduationCap, Code2, ShieldCheck, ExternalLink, RefreshCw,
-  CheckCircle2, Clock, AlertTriangle, Trash2, Sparkles, ArrowRight, Copy, Check
+  CheckCircle2, Clock, AlertTriangle, Trash2, Sparkles, Copy, Check, Eye, EyeOff, X
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -34,14 +34,34 @@ function formatCountdown(expiresAt, nowMs) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
+function VisibilityToggle({ checked, onChange, disabled = false }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-caption font-medium border transition-colors ${
+        checked
+          ? 'bg-trading-up/10 text-trading-up border-trading-up/30 hover:bg-trading-up/15'
+          : 'bg-surface-elevated text-muted border-hairline/60 hover:text-on-surface'
+      } disabled:opacity-50`}
+      title={checked ? 'Visible en tu perfil público' : 'Oculto en tu perfil público'}
+    >
+      {checked ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+      <span>{checked ? 'Público' : 'Oculto'}</span>
+    </button>
+  )
+}
+
 function ConfiguracionInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const isOnboarding = searchParams.get('onboarding') === '1'
   const {
     token, account, profile, handles, activeChallenges, platforms,
     isAuthenticated, loading, refreshAccount, apiUrl
   } = useAuth()
+
+  const [showWelcome, setShowWelcome] = useState(false)
 
   const [form, setForm] = useState({
     first_name: '',
@@ -51,9 +71,14 @@ function ConfiguracionInner() {
     career: '',
     admission_year: '',
     graduation_year: '',
+    show_personal: true,
+    show_academic: true,
+    show_handles: true,
   })
-  const [profileSaving, setProfileSaving] = useState(false)
-  const [profileFeedback, setProfileFeedback] = useState(null)
+  const [savingSection, setSavingSection] = useState(null)
+  const [personalFeedback, setPersonalFeedback] = useState(null)
+  const [academicFeedback, setAcademicFeedback] = useState(null)
+  const [handlesVisibilityFeedback, setHandlesVisibilityFeedback] = useState(null)
 
   const [handleInputs, setHandleInputs] = useState({})
   const [handleBusy, setHandleBusy] = useState({})
@@ -61,6 +86,16 @@ function ConfiguracionInner() {
   const [verifFeedback, setVerifFeedback] = useState({})
   const [copiedPlatform, setCopiedPlatform] = useState(null)
   const [nowMs, setNowMs] = useState(Date.now())
+
+  // Show welcome card ONLY once immediately after registration; strip ?onboarding=1 so reloads won't show it again.
+  useEffect(() => {
+    if (searchParams.get('onboarding') === '1') {
+      setShowWelcome(true)
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '/configuracion')
+      }
+    }
+  }, [searchParams])
 
   const copyToken = async (platform, code) => {
     try {
@@ -86,6 +121,9 @@ function ConfiguracionInner() {
       career: profile.career || '',
       admission_year: profile.admission_year ? String(profile.admission_year) : '',
       graduation_year: profile.graduation_year ? String(profile.graduation_year) : '',
+      show_personal: profile.show_personal !== false,
+      show_academic: profile.show_academic !== false,
+      show_handles: profile.show_handles !== false,
     })
   }, [profile])
 
@@ -118,28 +156,48 @@ function ConfiguracionInner() {
     return map
   }, [handles])
 
-  const saveProfile = async (e) => {
-    e.preventDefault()
-    setProfileSaving(true)
-    setProfileFeedback(null)
+  const persistProfile = async (nextForm, section) => {
+    setSavingSection(section)
+    if (section === 'personal') setPersonalFeedback(null)
+    if (section === 'academic') setAcademicFeedback(null)
+    if (section === 'handles_visibility') setHandlesVisibilityFeedback(null)
     try {
       const payload = {
-        first_name: form.first_name.trim() || null,
-        last_name: form.last_name.trim() || null,
-        bio: form.bio.trim() || null,
-        university: form.university.trim() || null,
-        career: form.career.trim() || null,
-        admission_year: form.admission_year ? parseInt(form.admission_year, 10) : null,
-        graduation_year: form.graduation_year ? parseInt(form.graduation_year, 10) : null,
+        first_name: nextForm.first_name.trim() || null,
+        last_name: nextForm.last_name.trim() || null,
+        bio: nextForm.bio.trim() || null,
+        university: nextForm.university.trim() || null,
+        career: nextForm.career.trim() || null,
+        admission_year: nextForm.admission_year ? parseInt(nextForm.admission_year, 10) : null,
+        graduation_year: nextForm.graduation_year ? parseInt(nextForm.graduation_year, 10) : null,
+        show_personal: Boolean(nextForm.show_personal),
+        show_academic: Boolean(nextForm.show_academic),
+        show_handles: Boolean(nextForm.show_handles),
       }
       await axios.put(`${apiUrl}/account/profile`, payload, { headers: getAuthHeaders(token) })
       await refreshAccount()
-      setProfileFeedback({ type: 'ok', text: 'Información guardada correctamente.' })
+      if (section === 'personal') setPersonalFeedback({ type: 'ok', text: 'Información personal guardada.' })
+      if (section === 'academic') setAcademicFeedback({ type: 'ok', text: 'Información académica guardada.' })
+      if (section === 'handles_visibility') {
+        setHandlesVisibilityFeedback({
+          type: 'ok',
+          text: nextForm.show_handles ? 'Tus handles ahora son visibles en tu perfil público.' : 'Tus handles ahora están ocultos en tu perfil público.',
+        })
+      }
     } catch (err) {
-      setProfileFeedback({ type: 'err', text: err.response?.data?.error || 'Error al guardar el perfil.' })
+      const msg = err.response?.data?.error || 'Error al guardar cambios.'
+      if (section === 'personal') setPersonalFeedback({ type: 'err', text: msg })
+      if (section === 'academic') setAcademicFeedback({ type: 'err', text: msg })
+      if (section === 'handles_visibility') setHandlesVisibilityFeedback({ type: 'err', text: msg })
     } finally {
-      setProfileSaving(false)
+      setSavingSection(null)
     }
+  }
+
+  const toggleVisibility = (field, section) => (nextVal) => {
+    const updated = { ...form, [field]: nextVal }
+    setForm(updated)
+    persistProfile(updated, section)
   }
 
   const saveHandle = async (platform) => {
@@ -209,7 +267,7 @@ function ConfiguracionInner() {
         setVerifFeedback((p) => ({ ...p, [platform]: { type: 'warn', text: data?.message || 'Aún no detectamos tu envío.' } }))
       }
     } catch (err) {
-      setVerifFeedback((p) => ({ ...p, [platform]: { type: 'err', text: err.response?.data?.error || 'Error al comprobar envío.' } }))
+      setVerifFeedback((p) => ({ ...p, [platform]: { type: 'err', text: err.response?.data?.error || 'Error al comprobar.' } }))
     } finally {
       setHandleBusy((p) => ({ ...p, [platform]: null }))
     }
@@ -244,10 +302,10 @@ function ConfiguracionInner() {
         </Link>
       </div>
 
-      {/* Onboarding banner */}
-      {isOnboarding && (
+      {/* One-time Welcome Banner (only right after registration; disappears on reload or close) */}
+      {showWelcome && (
         <Card className="rounded-xl p-4 sm:p-5 border border-primary/40 bg-primary/5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
               <Sparkles className="h-5 w-5 text-primary shrink-0 mt-0.5" />
               <div>
@@ -257,11 +315,14 @@ function ConfiguracionInner() {
                 </p>
               </div>
             </div>
-            <Link href="/">
-              <Button variant="secondary" size="sm" className="gap-1.5 shrink-0">
-                Omitir por ahora <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
-            </Link>
+            <button
+              type="button"
+              onClick={() => setShowWelcome(false)}
+              aria-label="Cerrar bienvenida"
+              className="p-1 rounded-md text-muted hover:text-on-surface hover:bg-surface-elevated transition-colors shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         </Card>
       )}
@@ -279,11 +340,9 @@ function ConfiguracionInner() {
                 </p>
               </div>
             </div>
-            {account.tracked_handle && (
-              <Link href={`/user/${account.tracked_handle}`}>
-                <Button size="sm">Ver mis estadísticas</Button>
-              </Link>
-            )}
+            <Link href={`/u/${account.username}`}>
+              <Button size="sm">Ver mi perfil y estadísticas</Button>
+            </Link>
           </div>
         )}
 
@@ -324,13 +383,25 @@ function ConfiguracionInner() {
         )}
       </Card>
 
-      {/* Personal & Academic Form */}
-      <form onSubmit={saveProfile} className="space-y-5">
+      {/* Section 1: Personal Info (independent save & visibility) */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          persistProfile(form, 'personal')
+        }}
+      >
         <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
-          <div className="flex items-center gap-2">
-            <User className="h-4 w-4 text-primary" />
-            <h2 className="text-title-sm text-on-surface">Información personal</h2>
-            <span className="text-caption text-muted ml-auto">Opcional</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <User className="h-4 w-4 text-primary" />
+              <h2 className="text-title-sm text-on-surface">Información personal</h2>
+              <span className="text-caption text-muted">· Opcional</span>
+            </div>
+            <VisibilityToggle
+              checked={form.show_personal}
+              disabled={savingSection === 'personal'}
+              onChange={toggleVisibility('show_personal', 'personal')}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -367,13 +438,41 @@ function ConfiguracionInner() {
               className="w-full rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 py-2 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
             />
           </div>
-        </Card>
 
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div>
+              {personalFeedback && (
+                <p className={`text-body-sm ${personalFeedback.type === 'ok' ? 'text-trading-up' : 'text-trading-down'}`}>
+                  {personalFeedback.text}
+                </p>
+              )}
+            </div>
+            <Button type="submit" disabled={savingSection === 'personal'}>
+              {savingSection === 'personal' ? 'Guardando...' : 'Guardar información personal'}
+            </Button>
+          </div>
+        </Card>
+      </form>
+
+      {/* Section 2: Academic Info (independent save & visibility) */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          persistProfile(form, 'academic')
+        }}
+      >
         <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
-          <div className="flex items-center gap-2">
-            <GraduationCap className="h-4 w-4 text-primary" />
-            <h2 className="text-title-sm text-on-surface">Información académica</h2>
-            <span className="text-caption text-muted ml-auto">Opcional</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <GraduationCap className="h-4 w-4 text-primary" />
+              <h2 className="text-title-sm text-on-surface">Información académica</h2>
+              <span className="text-caption text-muted">· Opcional</span>
+            </div>
+            <VisibilityToggle
+              checked={form.show_academic}
+              disabled={savingSection === 'academic'}
+              onChange={toggleVisibility('show_academic', 'academic')}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -425,34 +524,49 @@ function ConfiguracionInner() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div>
-              {profileFeedback && (
-                <p className={`text-body-sm ${profileFeedback.type === 'ok' ? 'text-trading-up' : 'text-trading-down'}`}>
-                  {profileFeedback.text}
+              {academicFeedback && (
+                <p className={`text-body-sm ${academicFeedback.type === 'ok' ? 'text-trading-up' : 'text-trading-down'}`}>
+                  {academicFeedback.text}
                 </p>
               )}
             </div>
-            <Button type="submit" disabled={profileSaving}>
-              {profileSaving ? 'Guardando...' : 'Guardar información'}
+            <Button type="submit" disabled={savingSection === 'academic'}>
+              {savingSection === 'academic' ? 'Guardando...' : 'Guardar información académica'}
             </Button>
           </div>
         </Card>
       </form>
 
-      {/* Competitor Handles — Verifiable */}
+      {/* Section 3: Competitor Handles — Verifiable */}
       <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Code2 className="h-4 w-4 text-primary" />
             <h2 className="text-title-sm text-on-surface">Información de competidor · Jueces verificables</h2>
           </div>
+          <div className="flex items-center gap-2">
+            <VisibilityToggle
+              checked={form.show_handles}
+              disabled={savingSection === 'handles_visibility'}
+              onChange={toggleVisibility('show_handles', 'handles_visibility')}
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-body-sm text-muted">
+            Cuando está en público, primero se muestran tus handles verificados y al final los jueces sin verificación automática.
+          </p>
           <span className="inline-flex items-center gap-1.5 text-caption text-muted">
-            <VerifiedBadge verified size="sm" /> Solo los handles verificados muestran la insignia
+            <VerifiedBadge verified size="sm" /> Solo verificados muestran insignia
           </span>
         </div>
 
-        <p className="text-body-sm text-muted">
-          Todos los handles que guardes serán públicos en tu perfil, pero únicamente los verificados mostrarán la insignia de verificación.
-        </p>
+        {handlesVisibilityFeedback && (
+          <p className={`text-body-sm ${handlesVisibilityFeedback.type === 'ok' ? 'text-trading-up' : 'text-trading-down'}`}>
+            {handlesVisibilityFeedback.text}
+          </p>
+        )}
 
         <div className="space-y-3">
           {verifiablePlatforms.map((p) => {
@@ -653,12 +767,12 @@ function ConfiguracionInner() {
         </div>
       </Card>
 
-      {/* Competitor Handles — Non-verifiable */}
+      {/* Section 4: Competitor Handles — Non-verifiable */}
       <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
         <div>
           <h2 className="text-title-sm text-on-surface">Otros jueces (sin verificación automática)</h2>
           <p className="text-body-sm text-muted mt-0.5">
-            Estos handles se muestran públicamente en tu perfil para que la comunidad pueda encontrarte, pero no cuentan con verificación automática.
+            Estos handles se muestran al final en tu perfil público (si los handles están visibles), sin insignia de verificación automática.
           </p>
         </div>
 
