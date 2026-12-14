@@ -2,7 +2,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { Menu, X, User, Settings, LogOut, ChevronDown, Clock } from "lucide-react"
+import { Menu, X, User, Settings, LogOut, ChevronDown, Clock, Shield } from "lucide-react"
 import { HeaderLogo } from "@/components/HeaderLogo"
 import { ThemeToggle } from "@/components/ThemeToggle"
 import { NotificationBell } from "@/components/NotificationBell"
@@ -138,6 +138,15 @@ export function SiteHeader() {
                   >
                     <User className="h-4 w-4 text-muted" /> Mi perfil público
                   </Link>
+                  {account.is_admin && (
+                    <Link
+                      href="/consola"
+                      onClick={close}
+                      className="flex items-center gap-2 px-3 py-2 text-body-sm text-primary font-medium hover:bg-primary/10 transition-colors"
+                    >
+                      <Shield className="h-4 w-4" /> Consola Admin
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={handleLogout}
@@ -207,6 +216,15 @@ export function SiteHeader() {
                   >
                     Mi perfil público
                   </Link>
+                  {account.is_admin && (
+                    <Link
+                      href="/consola"
+                      onClick={close}
+                      className="px-3 py-2.5 text-body-md font-semibold text-primary hover:bg-primary/10 rounded-md transition-colors"
+                    >
+                      Consola Admin
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={handleLogout}
