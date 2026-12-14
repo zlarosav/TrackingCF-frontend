@@ -6,12 +6,14 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import axios from 'axios'
 import {
   User, GraduationCap, Code2, ShieldCheck, ExternalLink, RefreshCw,
-  CheckCircle2, Clock, AlertTriangle, Trash2, Sparkles, Copy, Check, Eye, EyeOff, X
+  CheckCircle2, Clock, AlertTriangle, Trash2, Sparkles, Copy, Check,
+  Eye, EyeOff, X, Link2, Plus, Github, Linkedin, Instagram, Globe
 } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { VerifiedBadge } from '@/components/VerifiedBadge'
+import { JudgePlatformIcon } from '@/components/JudgePlatformIcon'
 import { useAuth, getAuthHeaders } from '@/lib/auth'
 
 const PROFILE_TOKEN_INSTRUCTIONS = {
@@ -74,10 +76,20 @@ function ConfiguracionInner() {
     show_personal: true,
     show_academic: true,
     show_handles: true,
+    show_socials: true,
+    social_links: {
+      github: '',
+      linkedin: '',
+      instagram: '',
+      x: '',
+      website: '',
+      custom: [],
+    },
   })
   const [savingSection, setSavingSection] = useState(null)
   const [personalFeedback, setPersonalFeedback] = useState(null)
   const [academicFeedback, setAcademicFeedback] = useState(null)
+  const [socialsFeedback, setSocialsFeedback] = useState(null)
   const [handlesVisibilityFeedback, setHandlesVisibilityFeedback] = useState(null)
 
   const [handleInputs, setHandleInputs] = useState({})
@@ -87,7 +99,6 @@ function ConfiguracionInner() {
   const [copiedPlatform, setCopiedPlatform] = useState(null)
   const [nowMs, setNowMs] = useState(Date.now())
 
-  // Show welcome card ONLY once immediately after registration; strip ?onboarding=1 so reloads won't show it again.
   useEffect(() => {
     if (searchParams.get('onboarding') === '1') {
       setShowWelcome(true)
@@ -113,6 +124,7 @@ function ConfiguracionInner() {
 
   useEffect(() => {
     if (!profile) return
+    const sl = profile.social_links || {}
     setForm({
       first_name: profile.first_name || '',
       last_name: profile.last_name || '',
@@ -124,6 +136,15 @@ function ConfiguracionInner() {
       show_personal: profile.show_personal !== false,
       show_academic: profile.show_academic !== false,
       show_handles: profile.show_handles !== false,
+      show_socials: profile.show_socials !== false,
+      social_links: {
+        github: sl.github || '',
+        linkedin: sl.linkedin || '',
+        instagram: sl.instagram || '',
+        x: sl.x || '',
+        website: sl.website || '',
+        custom: Array.isArray(sl.custom) ? sl.custom.map((c) => ({ label: c.label || '', url: c.url || '' })) : [],
+      },
     })
   }, [profile])
 
@@ -160,6 +181,7 @@ function ConfiguracionInner() {
     setSavingSection(section)
     if (section === 'personal') setPersonalFeedback(null)
     if (section === 'academic') setAcademicFeedback(null)
+    if (section === 'socials') setSocialsFeedback(null)
     if (section === 'handles_visibility') setHandlesVisibilityFeedback(null)
     try {
       const payload = {
@@ -173,11 +195,23 @@ function ConfiguracionInner() {
         show_personal: Boolean(nextForm.show_personal),
         show_academic: Boolean(nextForm.show_academic),
         show_handles: Boolean(nextForm.show_handles),
+        show_socials: Boolean(nextForm.show_socials),
+        social_links: {
+          github: nextForm.social_links.github.trim(),
+          linkedin: nextForm.social_links.linkedin.trim(),
+          instagram: nextForm.social_links.instagram.trim(),
+          x: nextForm.social_links.x.trim(),
+          website: nextForm.social_links.website.trim(),
+          custom: (nextForm.social_links.custom || [])
+            .filter((c) => c.url && c.url.trim())
+            .map((c) => ({ label: (c.label || '').trim(), url: c.url.trim() })),
+        },
       }
       await axios.put(`${apiUrl}/account/profile`, payload, { headers: getAuthHeaders(token) })
       await refreshAccount()
       if (section === 'personal') setPersonalFeedback({ type: 'ok', text: 'Información personal guardada.' })
       if (section === 'academic') setAcademicFeedback({ type: 'ok', text: 'Información académica guardada.' })
+      if (section === 'socials') setSocialsFeedback({ type: 'ok', text: 'Enlaces públicos guardados.' })
       if (section === 'handles_visibility') {
         setHandlesVisibilityFeedback({
           type: 'ok',
@@ -188,6 +222,7 @@ function ConfiguracionInner() {
       const msg = err.response?.data?.error || 'Error al guardar cambios.'
       if (section === 'personal') setPersonalFeedback({ type: 'err', text: msg })
       if (section === 'academic') setAcademicFeedback({ type: 'err', text: msg })
+      if (section === 'socials') setSocialsFeedback({ type: 'err', text: msg })
       if (section === 'handles_visibility') setHandlesVisibilityFeedback({ type: 'err', text: msg })
     } finally {
       setSavingSection(null)
@@ -198,6 +233,45 @@ function ConfiguracionInner() {
     const updated = { ...form, [field]: nextVal }
     setForm(updated)
     persistProfile(updated, section)
+  }
+
+  const updateSocialField = (key, val) => {
+    setForm((prev) => ({
+      ...prev,
+      social_links: { ...prev.social_links, [key]: val },
+    }))
+  }
+
+  const addCustomLink = () => {
+    setForm((prev) => {
+      const cur = prev.social_links.custom || []
+      if (cur.length >= 5) return prev
+      return {
+        ...prev,
+        social_links: { ...prev.social_links, custom: [...cur, { label: '', url: '' }] },
+      }
+    })
+  }
+
+  const updateCustomLink = (idx, field, val) => {
+    setForm((prev) => {
+      const next = [...(prev.social_links.custom || [])]
+      next[idx] = { ...next[idx], [field]: val }
+      return {
+        ...prev,
+        social_links: { ...prev.social_links, custom: next },
+      }
+    })
+  }
+
+  const removeCustomLink = (idx) => {
+    setForm((prev) => {
+      const next = (prev.social_links.custom || []).filter((_, i) => i !== idx)
+      return {
+        ...prev,
+        social_links: { ...prev.social_links, custom: next },
+      }
+    })
   }
 
   const saveHandle = async (platform) => {
@@ -302,7 +376,7 @@ function ConfiguracionInner() {
         </Link>
       </div>
 
-      {/* One-time Welcome Banner (only right after registration; disappears on reload or close) */}
+      {/* One-time Welcome Banner */}
       {showWelcome && (
         <Card className="rounded-xl p-4 sm:p-5 border border-primary/40 bg-primary/5">
           <div className="flex items-start justify-between gap-3">
@@ -311,7 +385,7 @@ function ConfiguracionInner() {
               <div>
                 <h2 className="text-body-md font-semibold text-on-surface">¡Bienvenido a TrackingCF!</h2>
                 <p className="text-body-sm text-muted mt-0.5">
-                  Completa tu información personal, académica y tus handles de competidor si lo deseas. Ningún campo es obligatorio y puedes volver aquí cuando quieras.
+                  Completa tu información personal, académica, redes y handles de competidor si lo deseas. Ningún campo es obligatorio y puedes volver aquí cuando quieras.
                 </p>
               </div>
             </div>
@@ -383,7 +457,7 @@ function ConfiguracionInner() {
         )}
       </Card>
 
-      {/* Section 1: Personal Info (independent save & visibility) */}
+      {/* Section 1: Personal Info */}
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -454,7 +528,7 @@ function ConfiguracionInner() {
         </Card>
       </form>
 
-      {/* Section 2: Academic Info (independent save & visibility) */}
+      {/* Section 2: Academic Info */}
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -537,20 +611,171 @@ function ConfiguracionInner() {
         </Card>
       </form>
 
-      {/* Section 3: Competitor Handles — Verifiable */}
+      {/* Section 3: Public Social & Custom Links (no verification needed) */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          persistProfile(form, 'socials')
+        }}
+      >
+        <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Link2 className="h-4 w-4 text-primary" />
+              <h2 className="text-title-sm text-on-surface">Redes y enlaces públicos</h2>
+              <span className="text-caption text-muted">· Opcional, sin verificación</span>
+            </div>
+            <VisibilityToggle
+              checked={form.show_socials}
+              disabled={savingSection === 'socials'}
+              onChange={toggleVisibility('show_socials', 'socials')}
+            />
+          </div>
+
+          <p className="text-body-sm text-muted">
+            Comparte tus redes sociales o enlaces personales en tu perfil público. Puedes escribir tu usuario o la URL completa.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-body-sm font-medium text-on-surface">
+                <Github className="h-3.5 w-3.5 text-muted" /> GitHub
+              </label>
+              <input
+                type="text"
+                placeholder="usuario o https://github.com/usuario"
+                value={form.social_links.github}
+                onChange={(e) => updateSocialField('github', e.target.value)}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-body-sm font-medium text-on-surface">
+                <Linkedin className="h-3.5 w-3.5 text-sky-500" /> LinkedIn
+              </label>
+              <input
+                type="text"
+                placeholder="usuario o https://linkedin.com/in/usuario"
+                value={form.social_links.linkedin}
+                onChange={(e) => updateSocialField('linkedin', e.target.value)}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-body-sm font-medium text-on-surface">
+                <Instagram className="h-3.5 w-3.5 text-pink-500" /> Instagram
+              </label>
+              <input
+                type="text"
+                placeholder="@usuario o https://instagram.com/usuario"
+                value={form.social_links.instagram}
+                onChange={(e) => updateSocialField('instagram', e.target.value)}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-body-sm font-medium text-on-surface">
+                <span className="font-bold text-xs text-muted">𝕏</span> X (Twitter)
+              </label>
+              <input
+                type="text"
+                placeholder="@usuario o https://x.com/usuario"
+                value={form.social_links.x}
+                onChange={(e) => updateSocialField('x', e.target.value)}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+
+            <div className="space-y-1.5 sm:col-span-2">
+              <label className="flex items-center gap-1.5 text-body-sm font-medium text-on-surface">
+                <Globe className="h-3.5 w-3.5 text-primary" /> Sitio web / Portafolio
+              </label>
+              <input
+                type="text"
+                placeholder="https://tusitio.dev"
+                value={form.social_links.website}
+                onChange={(e) => updateSocialField('website', e.target.value)}
+                className="w-full h-10 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-md placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+          </div>
+
+          {/* Custom extra links */}
+          <div className="space-y-2.5 pt-1">
+            <div className="flex items-center justify-between">
+              <span className="text-body-sm font-medium text-on-surface">Otros enlaces</span>
+              {(form.social_links.custom || []).length < 5 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={addCustomLink}
+                  className="h-8 gap-1 text-caption"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Agregar enlace
+                </Button>
+              )}
+            </div>
+
+            {(form.social_links.custom || []).map((item, idx) => (
+              <div key={idx} className="flex flex-wrap sm:flex-nowrap gap-2">
+                <input
+                  type="text"
+                  maxLength={40}
+                  placeholder="Título (ej. YouTube, Blog)"
+                  value={item.label}
+                  onChange={(e) => updateCustomLink(idx, 'label', e.target.value)}
+                  className="w-full sm:w-44 h-9 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+                <input
+                  type="text"
+                  placeholder="https://..."
+                  value={item.url}
+                  onChange={(e) => updateCustomLink(idx, 'url', e.target.value)}
+                  className="flex-1 min-w-[180px] h-9 rounded-lg bg-surface-elevated text-body border border-hairline/60 px-3 text-body-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeCustomLink(idx)}
+                  aria-label="Eliminar enlace"
+                  className="h-9 px-2.5 rounded-lg border border-hairline/60 text-muted hover:text-trading-down hover:border-trading-down/40 transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div>
+              {socialsFeedback && (
+                <p className={`text-body-sm ${socialsFeedback.type === 'ok' ? 'text-trading-up' : 'text-trading-down'}`}>
+                  {socialsFeedback.text}
+                </p>
+              )}
+            </div>
+            <Button type="submit" disabled={savingSection === 'socials'}>
+              {savingSection === 'socials' ? 'Guardando...' : 'Guardar enlaces'}
+            </Button>
+          </div>
+        </Card>
+      </form>
+
+      {/* Section 4: Competitor Handles — Verifiable */}
       <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Code2 className="h-4 w-4 text-primary" />
             <h2 className="text-title-sm text-on-surface">Información de competidor · Jueces verificables</h2>
           </div>
-          <div className="flex items-center gap-2">
-            <VisibilityToggle
-              checked={form.show_handles}
-              disabled={savingSection === 'handles_visibility'}
-              onChange={toggleVisibility('show_handles', 'handles_visibility')}
-            />
-          </div>
+          <VisibilityToggle
+            checked={form.show_handles}
+            disabled={savingSection === 'handles_visibility'}
+            onChange={toggleVisibility('show_handles', 'handles_visibility')}
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -581,6 +806,7 @@ function ConfiguracionInner() {
               <div key={p.platform} className="rounded-xl bg-surface-elevated/50 border border-hairline/50 p-4 space-y-3">
                 <div className="flex flex-wrap items-center gap-2 justify-between">
                   <div className="flex items-center gap-2">
+                    <JudgePlatformIcon platform={p.platform} label={p.label} size="md" />
                     <span className="text-body-md font-semibold text-on-surface">{p.label}</span>
                     {saved?.is_verified && (
                       <span className="inline-flex items-center gap-1 text-caption text-primary font-medium">
@@ -767,7 +993,7 @@ function ConfiguracionInner() {
         </div>
       </Card>
 
-      {/* Section 4: Competitor Handles — Non-verifiable */}
+      {/* Section 5: Competitor Handles — Non-verifiable */}
       <Card className="rounded-xl p-5 border border-hairline/60 space-y-4">
         <div>
           <h2 className="text-title-sm text-on-surface">Otros jueces (sin verificación automática)</h2>
@@ -785,7 +1011,10 @@ function ConfiguracionInner() {
             return (
               <div key={p.platform} className="rounded-xl bg-surface-elevated/50 border border-hairline/50 p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-body-sm font-semibold text-on-surface">{p.label}</span>
+                  <div className="flex items-center gap-2">
+                    <JudgePlatformIcon platform={p.platform} label={p.label} size="sm" />
+                    <span className="text-body-sm font-semibold text-on-surface">{p.label}</span>
+                  </div>
                   {saved && (
                     <button
                       type="button"
