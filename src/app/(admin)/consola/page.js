@@ -56,7 +56,6 @@ export default function AdminConsole() {
   const [bannerMsg, setBannerMsg] = useState('');
   const [bannerType, setBannerType] = useState('info');
   const [bannerDuration, setBannerDuration] = useState(24);
-  const [backfilling, setBackfilling] = useState(false);
 
   // Registered Accounts, Manual Tracking Approval & Admin Role management
   const [accounts, setAccounts] = useState([]);
@@ -323,27 +322,18 @@ export default function AdminConsole() {
         </div>
 
         {view === 'users' && <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl bg-surface-card p-4 border border-hairline/60">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-body-md font-semibold text-on-surface">AtCoder Submissions</span>
-                  <span className={`inline-flex items-center rounded-sm px-2 py-0.5 text-caption font-medium ${
-                    featureFlags.atcoderSubmissions ? 'bg-trading-up/10 text-trading-up' : 'bg-surface-elevated text-muted'
-                  }`}>{featureFlags.atcoderSubmissions ? 'Activo' : 'Desactivado'}</span>
-                </div>
-                <button onClick={toggleFlag} disabled={featureSaving}
-                  className={`px-3 py-1.5 rounded-md text-caption font-medium transition-all ${
-                    featureFlags.atcoderSubmissions ? 'bg-trading-up text-on-surface' : 'bg-surface-elevated text-muted hover:text-on-surface'
-                  }`}>{featureSaving ? '...' : 'Toggle'}</button>
+          <div className="rounded-xl bg-surface-card p-4 border border-hairline/60">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-body-md font-semibold text-on-surface">AtCoder Submissions</span>
+                <span className={`inline-flex items-center rounded-sm px-2 py-0.5 text-caption font-medium ${
+                  featureFlags.atcoderSubmissions ? 'bg-trading-up/10 text-trading-up' : 'bg-surface-elevated text-muted'
+                }`}>{featureFlags.atcoderSubmissions ? 'Activo' : 'Desactivado'}</span>
               </div>
-            </div>
-            <div className="rounded-xl bg-surface-card p-4 border border-hairline/60">
-              <div className="flex items-center justify-between">
-                <div><span className="text-body-md font-semibold text-on-surface">Backfill 2024</span><p className="text-caption text-muted mt-0.5">Carga todas las submissions desde enero 2024</p></div>
-                <button onClick={async () => { if (!confirm('¿Ejecutar backfill?')) return; setBackfilling(true); try { await axios.post(`${API()}/admin/backfill`, {}, { headers: { Authorization: `Bearer ${token}` } }); alert('Backfill completado!'); } catch (e) { alert('Error: ' + (e.response?.data?.error || e.message)); } finally { setBackfilling(false); } }}
-                  disabled={backfilling} className="px-3 py-1.5 rounded-md bg-primary text-on-primary text-caption font-medium hover:bg-primary-active disabled:opacity-50">{backfilling ? 'Procesando...' : 'Ejecutar'}</button>
-              </div>
+              <button onClick={toggleFlag} disabled={featureSaving}
+                className={`px-3 py-1.5 rounded-md text-caption font-medium transition-all ${
+                  featureFlags.atcoderSubmissions ? 'bg-trading-up text-on-surface' : 'bg-surface-elevated text-muted hover:text-on-surface'
+                }`}>{featureSaving ? '...' : 'Toggle'}</button>
             </div>
           </div>
 
