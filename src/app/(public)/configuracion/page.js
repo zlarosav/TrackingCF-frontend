@@ -21,7 +21,7 @@ const PROFILE_TOKEN_INSTRUCTIONS = {
     linkLabel: 'Abrir configuración de AtCoder',
   },
   LEETCODE: {
-    field: 'Summary (About Me) o Name',
+    field: 'Display Name',
     url: 'https://leetcode.com/profile/',
     linkLabel: 'Abrir perfil de LeetCode',
   },
