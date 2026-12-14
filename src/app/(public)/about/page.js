@@ -69,7 +69,7 @@ function PersonCard({ person, user, loading }) {
           </div>
 
           <div className="min-w-0 flex-1">
-            <Link href={`/user/${handle}`} className={`text-title-sm hover:underline ${getRatingColorClass(user.rating)}`}>
+            <Link href={`/u/${handle}`} className={`text-title-sm hover:underline ${getRatingColorClass(user.rating)}`}>
               {user.handle}
             </Link>
             <div className="mt-1 flex items-center gap-2">

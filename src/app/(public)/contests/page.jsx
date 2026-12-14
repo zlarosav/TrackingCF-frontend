@@ -98,7 +98,7 @@ function ParticipantChip({ participant: pt, variant }) {
   const hoverProps = useUserHoverTrigger(pt.handle, pt)
   if (variant === 'expanded') {
     return (
-      <Link href={`/user/${pt.handle}`} className="inline-flex items-center gap-1 rounded-sm border border-hairline/60 bg-surface-card px-2 py-1 text-caption font-medium hover:border-primary/30" {...hoverProps}>
+      <Link href={`/u/${pt.handle}`} className="inline-flex items-center gap-1 rounded-sm border border-hairline/60 bg-surface-card px-2 py-1 text-caption font-medium hover:border-primary/30" {...hoverProps}>
         {pt.avatar_url ? <Image src={pt.avatar_url} alt={pt.handle} width={14} height={14} className="h-3.5 w-3.5 rounded-full object-cover" unoptimized /> : <User className="h-3 w-3" />}
         <span className="truncate max-w-[80px]">{pt.handle}</span>
       </Link>

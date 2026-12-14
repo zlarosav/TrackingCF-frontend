@@ -180,7 +180,7 @@ function UserCardBody({ handle, prefetched }) {
       </div>
 
       <Button asChild variant="default" size="sm" className="w-full">
-        <Link href={`/user/${data.handle}`}>
+        <Link href={`/u/${data.account_username || data.handle}`}>
           Ver perfil <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </Button>

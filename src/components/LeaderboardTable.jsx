@@ -46,13 +46,13 @@ function LeaderboardRow({ user, index }) {
       </TableCell>
       <TableCell className="p-2 sm:p-3">
         <div className="flex items-center gap-2 sm:gap-3" {...hoverProps}>
-          <Link href={`/user/${user.handle}`}>
+          <Link href={`/u/${user.account_username || user.handle}`}>
             {user.avatar_url ? <div className="h-7 w-7 sm:h-9 sm:w-9 shrink-0 overflow-hidden rounded-full ring-1 ring-surface-elevated"><Image src={user.avatar_url} alt={user.handle} width={36} height={36} className="h-full w-full object-cover" unoptimized /></div>
               : <div className="flex h-7 w-7 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-surface-elevated"><User className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-muted" /></div>}
           </Link>
           <div className="min-w-0 leading-tight">
             <div className="flex items-center gap-1 sm:gap-1.5">
-              <Link href={`/user/${user.handle}`} className="hover:underline leading-none">
+              <Link href={`/u/${user.account_username || user.handle}`} className="hover:underline leading-none">
                 <span className={`text-body-sm sm:text-body-md font-semibold ${getRatingColorClass(user.rating)}`}>{user.handle}</span>
               </Link>
               <VerifiedBadge verified={Boolean(user.cf_verified)} size="sm" />

@@ -11,19 +11,6 @@ import { VerifiedBadge } from '@/components/VerifiedBadge'
 import { getRatingColorClass } from '@/lib/utils'
 import UserTabs from '@/components/user/UserTabs'
 
-const PLATFORM_DISPLAY = {
-  CODEFORCES: { label: 'Codeforces', icon: '/codeforces.svg', url: (h) => `https://codeforces.com/profile/${h}` },
-  ATCODER: { label: 'AtCoder', icon: '/atcoder.svg', url: (h) => `https://atcoder.jp/users/${h}` },
-  CODECHEF: { label: 'CodeChef', icon: '/codechef.svg', url: (h) => `https://www.codechef.com/users/${h}` },
-  LEETCODE: { label: 'LeetCode', icon: '/leetcode.svg', url: (h) => `https://leetcode.com/u/${h}` },
-  VJUDGE: { label: 'VJudge', url: (h) => `https://vjudge.net/user/${h}` },
-  USACO: { label: 'USACO', url: null },
-  BLITZCODING: { label: 'Blitzcoding', url: (h) => `https://blitzcoding.com/${h}` },
-  KATTIS: { label: 'Kattis', url: (h) => `https://open.kattis.com/users/${h}` },
-  SPOJ: { label: 'SPOJ', url: (h) => `https://www.spoj.com/users/${h}` },
-  CSES: { label: 'CSES', url: null },
-}
-
 export default function UnifiedProfileView({
   accountProfile = null,
   user = null,
@@ -32,56 +19,22 @@ export default function UnifiedProfileView({
   defaultTab = 'general',
 }) {
   const hasTracking = Boolean(user && user.handle)
+  const hasAccount = Boolean(accountProfile && accountProfile.has_account !== false && accountProfile.username)
   const cfHandle = user?.handle || accountProfile?.tracked_handle || null
   const cfAccountHandle = (accountProfile?.handles || []).find((h) => h.platform === 'CODEFORCES')
   const effectiveCFHandle = cfHandle || cfAccountHandle?.handle || null
   const cfVerified = Boolean(user?.cf_verified || cfAccountHandle?.is_verified)
+  const avatarUrl = user?.avatar_url || accountProfile?.avatar_url || null
 
-  const displayTitle = accountProfile?.username
-    ? (user?.handle || `@${accountProfile.username}`)
-    : (user?.handle || 'Usuario')
-
-  const showHandles = accountProfile ? accountProfile.show_handles !== false : true
-
-  const headerHandles = showHandles
-    ? (accountProfile?.handles && accountProfile.handles.length > 0
-        ? accountProfile.handles
-            .filter((h) => !(effectiveCFHandle && h.platform === 'CODEFORCES'))
-            .map((h) => {
-              const meta = PLATFORM_DISPLAY[h.platform] || { label: h.platform, url: null }
-              return {
-                key: h.platform,
-                label: meta.label,
-                handle: h.handle,
-                icon: meta.icon,
-                url: meta.url ? meta.url(h.handle) : null,
-                verified: Boolean(h.is_verified),
-              }
-            })
-        : user?.public_handles && user.public_handles.length > 0
-        ? user.public_handles
-            .filter((h) => h.platform !== 'CODEFORCES')
-            .map((h) => {
-              const meta = PLATFORM_DISPLAY[h.platform] || { label: h.platform, url: null }
-              return {
-                key: h.platform,
-                label: meta.label,
-                handle: h.handle,
-                icon: meta.icon,
-                url: meta.url ? meta.url(h.handle) : null,
-                verified: Boolean(h.is_verified),
-              }
-            })
-        : [
-            user?.atcoder_handle && { key: 'ATCODER', label: 'AtCoder', handle: user.atcoder_handle, icon: '/atcoder.svg', url: `https://atcoder.jp/users/${user.atcoder_handle}`, verified: false },
-            user?.codechef_handle && { key: 'CODECHEF', label: 'CodeChef', handle: user.codechef_handle, icon: '/codechef.svg', url: `https://www.codechef.com/users/${user.codechef_handle}`, verified: false },
-            user?.leetcode_handle && { key: 'LEETCODE', label: 'LeetCode', handle: user.leetcode_handle, icon: '/leetcode.svg', url: `https://leetcode.com/u/${user.leetcode_handle}`, verified: false },
-          ].filter(Boolean))
-    : []
+  const displayTitle = user?.handle
+    ? user.handle
+    : accountProfile?.username
+    ? `@${accountProfile.username}`
+    : 'Usuario'
 
   return (
     <div className="animate-fade-in space-y-5 max-w-5xl mx-auto">
-      {/* Unified profile header */}
+      {/* Unified profile header (clean: avatar, streak, rating, rank, CF button — judges live in General tab) */}
       <Card className="rounded-xl overflow-hidden">
         <div className="bg-gradient-to-r from-primary/10 to-transparent h-1" />
         <div className="p-5">
@@ -93,10 +46,10 @@ export default function UnifiedProfileView({
             </Link>
 
             <div className="relative shrink-0">
-              {user?.avatar_url ? (
+              {avatarUrl ? (
                 <div className="h-16 w-16 overflow-hidden rounded-full ring-2 ring-surface-elevated">
                   <Image
-                    src={user.avatar_url}
+                    src={avatarUrl}
                     alt={displayTitle}
                     width={64}
                     height={64}
@@ -130,7 +83,7 @@ export default function UnifiedProfileView({
                   {displayTitle}
                 </h1>
                 {effectiveCFHandle && <VerifiedBadge verified={cfVerified} size="md" />}
-                {accountProfile?.username && user?.handle && (
+                {hasAccount && user?.handle && (
                   <span className="text-body-sm text-muted">@{accountProfile.username}</span>
                 )}
                 {user?.rating && (
@@ -185,37 +138,12 @@ export default function UnifiedProfileView({
                   </>
                 )}
               </div>
-
-              {headerHandles.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {headerHandles.map(({ key, label, handle: h, icon, url, verified }) => {
-                    const pill = (
-                      <span className="inline-flex items-center gap-1 rounded-sm bg-surface-elevated px-2 py-0.5 text-[11px] text-muted hover:text-on-surface transition-colors">
-                        {icon ? (
-                          <img src={icon} alt={label} className="h-3 w-3 object-contain" />
-                        ) : (
-                          <span className="font-medium text-on-surface/70">{label}:</span>
-                        )}
-                        <span>{h}</span>
-                        <VerifiedBadge verified={verified} size="xs" />
-                      </span>
-                    )
-                    return url ? (
-                      <a key={key} href={url} target="_blank" rel="noopener noreferrer">
-                        {pill}
-                      </a>
-                    ) : (
-                      <span key={key}>{pill}</span>
-                    )
-                  })}
-                </div>
-              )}
             </div>
           </div>
         </div>
       </Card>
 
-      {/* Stats row (only when tracking is active) */}
+      {/* Stats row (when tracking is active) */}
       {hasTracking && stats?.generalStats && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[

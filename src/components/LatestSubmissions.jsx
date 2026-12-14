@@ -35,7 +35,7 @@ function SubmissionRow({ sub }) {
           <a href={url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-muted opacity-0 hover:text-primary hover:opacity-100 transition-opacity"><ExternalLink className="h-3 w-3" /></a>
         </div>
         <div className="flex items-center gap-2.5 text-xs text-muted mt-0.5">
-          <Link href={`/user/${sub.handle}`} className="flex items-center gap-1 hover:opacity-80" {...hoverProps}>
+          <Link href={`/u/${sub.handle}`} className="flex items-center gap-1 hover:opacity-80" {...hoverProps}>
             {sub.avatar_url ? <Image src={sub.avatar_url} alt={sub.handle} width={14} height={14} className="h-3.5 w-3.5 rounded-full object-cover" unoptimized /> : <User className="h-3 w-3" />}
             <span className="font-medium">{sub.handle}</span>
           </Link>

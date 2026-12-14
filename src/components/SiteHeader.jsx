@@ -91,11 +91,19 @@ export function SiteHeader() {
               <button
                 type="button"
                 onClick={() => setMenuOpen((o) => !o)}
-                className="inline-flex items-center gap-2 h-9 px-3 rounded-md bg-surface-card border border-hairline/60 hover:border-primary/50 text-body-sm font-medium text-on-surface transition-colors"
+                className="inline-flex items-center gap-2 h-9 px-2.5 rounded-md bg-surface-card border border-hairline/60 hover:border-primary/50 text-body-sm font-medium text-on-surface transition-colors"
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-primary text-caption font-bold">
-                  {account.username?.charAt(0)?.toUpperCase() || "U"}
-                </span>
+                {account.avatar_url ? (
+                  <img
+                    src={account.avatar_url}
+                    alt={account.username}
+                    className="h-6 w-6 rounded-full object-cover ring-1 ring-surface-elevated shrink-0"
+                  />
+                ) : (
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-primary text-caption font-bold shrink-0">
+                    {account.username?.charAt(0)?.toUpperCase() || "U"}
+                  </span>
+                )}
                 <span className="max-w-[110px] truncate">{account.username}</span>
                 {account.tracking_status === "pending_approval" && (
                   <span title="Tracking pendiente de aprobación" className="h-2 w-2 rounded-full bg-amber-400" />

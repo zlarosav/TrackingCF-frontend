@@ -171,7 +171,7 @@ export const apiClient = {
   // "v=3" es un cache-bust: súbelo si vuelves a cambiar la forma de esta respuesta,
   // para que las respuestas viejas en sessionStorage no queden pegadas indefinidamente.
   getUserCard: async (handle, opts) => {
-    return cachedGet(`/users/${handle}/card?v=3`, opts);
+    return cachedGet(`/users/${handle}/card?v=4`, opts);
   },
 
   // Submissions
