@@ -12,9 +12,7 @@ const navItems = [
   { href: "/", label: "Inicio" },
   { href: "/contests", label: "Contests" },
   { href: "/resources", label: "Recursos" },
-  { href: "/judges", label: "Jueces" },
-  { href: "/competitions", label: "Competiciones" },
-  { href: "/communities", label: "Comunidades" },
+  { href: "/community", label: "Comunidad" },
   { href: "/about", label: "Acerca de" },
 ]
 

@@ -21,7 +21,11 @@ const CONTESTS_PER_PAGE = 5
 // Helpers puros a nivel de módulo (no se recrean por render).
 const getContestLink = (c) => { const p = String(c.platform || 'CODEFORCES').toUpperCase(); const id = c.id || c.contestId; if (p === 'LEETCODE') return `https://leetcode.com/contest/${id}`; if (p === 'ATCODER') return `https://atcoder.jp/contests/${id}`; if (p === 'CODECHEF') return `https://www.codechef.com/${id}`; return `https://codeforces.com/contest/${id}` }
 const getPlatformIcon = (p) => { const v = String(p || '').toLowerCase(); if (v === 'codeforces') return '/codeforces.svg'; if (v === 'leetcode') return '/leetcode.svg'; if (v === 'atcoder') return '/atcoder.svg'; if (v === 'codechef') return '/codechef.svg'; return null }
-const fmtDate = (s) => s ? DateTime.fromSeconds(s).setZone('America/Lima').setLocale('es').toFormat('dd LLL yyyy, HH:mm') : ''
+const fmtDate = (s) => {
+  if (!Number.isFinite(s)) return ''
+  const dt = DateTime.fromSeconds(s).setZone('America/Lima')
+  return dt.isValid ? dt.setLocale('es').toFormat('dd LLL yyyy, HH:mm') : ''
+}
 const fmtDur = (s) => { const d = s > 3e9 ? 0 : s; return `${Math.floor(d / 3600)}h ${Math.floor((d % 3600) / 60)}m` }
 
 function ParticipantChip({ participant: p }) {
@@ -243,8 +247,8 @@ export default function HomePage() {
               {[
                 { href: '/contests', label: 'Contests', icon: TrendingUp },
                 { href: '/resources', label: 'Recursos', icon: Trophy },
-                { href: '/judges', label: 'Jueces', icon: Users },
-                { href: '/communities', label: 'Comunidades', icon: Flame },
+                { href: '/community', label: 'Comunidad', icon: Users },
+                { href: '/about', label: 'Acerca de', icon: Flame },
               ].map(({ href, label, icon: Icon }) => (
                 <Link key={href} href={href}
                   className="flex items-center gap-2 rounded-lg bg-surface-elevated/50 px-3 py-2.5 text-body-sm text-muted hover:text-primary hover:bg-surface-elevated transition-colors">

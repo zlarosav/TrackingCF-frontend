@@ -1,4 +1,5 @@
 import { ResourceGrid } from "@/components/ResourceGrid"
+import { JudgesSection } from "@/components/JudgesSection"
 import { BookOpen, Code, Calendar, Globe, GraduationCap, Layers } from 'lucide-react'
 
 const guidesAndTools = [
@@ -26,6 +27,8 @@ export default function ResourcesPage() {
       </div>
 
       <ResourceGrid items={guidesAndTools} />
+
+      <JudgesSection />
     </div>
   )
 }
