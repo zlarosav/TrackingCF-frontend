@@ -4,7 +4,7 @@ import { memo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkBreaks from 'remark-breaks'
-import { ExternalLink, Play } from 'lucide-react'
+import { ExternalLink, Eye, EyeOff, Play } from 'lucide-react'
 import hljs from 'highlight.js/lib/core'
 import cpp from 'highlight.js/lib/languages/cpp'
 import python from 'highlight.js/lib/languages/python'
@@ -65,19 +65,49 @@ function ChatImage({ src, alt }) {
   return <img src={src} alt={alt || 'Ilustración'} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="h-auto max-h-96 max-w-full rounded-lg object-contain" />
 }
 
-function ProblemCard({ source }) {
+function parseProblem(source) {
   let card
   try { card = JSON.parse(source) } catch { return null }
   if (!card || !/^\d+\/[A-Za-z0-9]+$/.test(card.id) || typeof card.name !== 'string' ||
     !Number.isInteger(card.rating) || !Array.isArray(card.tags) || !card.tags.every(t => typeof t === 'string') ||
     card.url !== 'https://codeforces.com/problemset/problem/' + card.id) return null
+  return card
+}
+
+function withoutLegacyHeading(content) {
+  return content.replace(/^\*\*Problemas pendientes según la última sincronización de TrackingCF\*\*\s*(?=```trackingcf-problem)/gm, '')
+}
+
+// Always share a spoiler-free link, even after revealing a card locally.
+export function copyableMessage(content) {
+  return withoutLegacyHeading(content).replace(/^```trackingcf-problem[ \t]*\r?\n([\s\S]*?)(?:^```[ \t]*\r?$|(?![\s\S]))/gm, (_, source) => {
+    const card = parseProblem(source)
+    return card ? `Codeforces · ${card.id.replace('/', '')} — ${card.name}\n${card.url}` : ''
+  }).trim()
+}
+
+function ProblemCard({ source }) {
+  const [revealed, setRevealed] = useState(false)
+  const card = parseProblem(source)
+  if (!card) return null
+  const Icon = revealed ? EyeOff : Eye
   return (
     <article className="not-prose my-3 rounded-xl border border-primary/25 bg-primary/5 p-3">
-      <div className="mb-1 text-xs font-medium text-muted">Codeforces · {card.id.replace('/', '')} · Rating {card.rating}</div>
+      <div className="mb-1 text-xs font-medium text-muted">Codeforces · {card.id.replace('/', '')}</div>
       <strong className="text-base">{card.name}</strong>
-      <div className="my-2 flex flex-wrap gap-1">
-        {card.tags.map(tag => <span key={tag} className="rounded bg-surface-elevated px-2 py-1 text-xs">{tag}</span>)}
-      </div>
+      {revealed && (
+        <div className="mt-2 space-y-2">
+          <strong className="text-sm">Rating {card.rating}</strong>
+          <div className="flex flex-wrap gap-1">
+            {card.tags.map(tag => <span key={tag} className="rounded bg-surface-elevated px-2 py-1 text-xs">{tag}</span>)}
+          </div>
+        </div>
+      )}
+      <button type="button" aria-expanded={revealed} onClick={() => setRevealed(v => !v)}
+        className="my-2 flex items-center gap-2 rounded-md border border-hairline bg-surface-card px-2.5 py-2 text-left text-xs font-medium hover:border-primary/50 hover:text-primary">
+        <Icon size={15} aria-hidden="true" className="shrink-0" />
+        {revealed ? 'Ocultar' : 'Revelar'} dificultad y etiquetas
+      </button>
       <a target="_blank" rel="noopener noreferrer" href={card.url} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
         Resolver en Codeforces <ExternalLink size={14} />
       </a>
@@ -119,6 +149,6 @@ const components = {
 
 export default memo(function ChatMarkdown({ content }) {
   return <ReactMarkdown skipHtml urlTransform={safeURL} components={components} remarkPlugins={[remarkGfm, remarkBreaks]}>
-    {content}
+    {withoutLegacyHeading(content)}
   </ReactMarkdown>
 })

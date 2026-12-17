@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import {
   Send, RefreshCcw, Bot, Sparkles, Copy, Check, Lock, ArrowRight, User, ChevronDown, ChevronUp, Maximize2, Minimize2
 } from 'lucide-react'
-import ChatMarkdown from './ChatMarkdown'
+import ChatMarkdown, { copyableMessage } from './ChatMarkdown'
 import { useAuth, getAuthHeaders } from '@/lib/auth'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
@@ -229,7 +229,7 @@ export default function ChatTab({ handle }) {
 
   const copyMessage = async (idx, text) => {
     try {
-      await navigator.clipboard.writeText(text)
+      await navigator.clipboard.writeText(copyableMessage(text))
       setCopiedIdx(idx)
       setTimeout(() => setCopiedIdx((cur) => (cur === idx ? null : cur)), 2000)
     } catch (_) {}
