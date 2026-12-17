@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 250" role="img">
+<title>Cada término de Fibonacci suma los dos anteriores</title>
+<rect width="600" height="250" fill="#101d32"/>
+<g fill="none" stroke="#79a2cb" stroke-width="3"><path d="M60 115H540 M60 115 Q180 0 300 115 M180 115 Q300 230 420 115 M300 115 Q420 0 540 115"/></g>
+<g font-family="sans-serif" text-anchor="middle" font-size="21" fill="white">
+<circle cx="60" cy="115" r="25" fill="#05765c"/><text x="60" y="122">0</text>
+<circle cx="180" cy="115" r="25" fill="#1769bc"/><text x="180" y="122">1</text>
+<circle cx="300" cy="115" r="25" fill="#6740b8"/><text x="300" y="122">1</text>
+<circle cx="420" cy="115" r="25" fill="#6740b8"/><text x="420" y="122">2</text>
+<circle cx="540" cy="115" r="25" fill="#6740b8"/><text x="540" y="122">3</text>
+<text x="300" y="220">F(n) = F(n − 1) + F(n − 2)</text>
+</g>
+</svg>

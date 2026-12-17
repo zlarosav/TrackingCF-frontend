@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 250" role="img">
+<title>BFS visita los vértices por distancia desde A</title>
+<rect width="600" height="250" fill="#101d32"/>
+<g fill="none" stroke="#79a2cb" stroke-width="3"><path d="M65 125L265 65H500 M65 125L265 185H500 M265 65L500 185"/></g>
+<g font-family="sans-serif" text-anchor="middle" font-size="21" fill="white">
+<circle cx="65" cy="125" r="25" fill="#05765c"/><text x="65" y="132">A</text>
+<circle cx="265" cy="65" r="25" fill="#1769bc"/><text x="265" y="72">B</text>
+<circle cx="265" cy="185" r="25" fill="#1769bc"/><text x="265" y="192">C</text>
+<circle cx="500" cy="65" r="25" fill="#6740b8"/><text x="500" y="72">D</text>
+<circle cx="500" cy="185" r="25" fill="#6740b8"/><text x="500" y="192">E</text>
+<text x="65" y="239">Nivel 0</text>
+<text x="265" y="239">Nivel 1</text>
+<text x="500" y="239">Nivel 2</text>
+</g>
+</svg>

@@ -1,15 +1,14 @@
 'use client'
 
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
-  Send, RefreshCcw, Bot, Sparkles, Copy, Check, Lock, ArrowRight, User, ChevronDown, ChevronUp
+  Send, RefreshCcw, Bot, Sparkles, Copy, Check, Lock, ArrowRight, User, ChevronDown, ChevronUp, Maximize2, Minimize2
 } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import remarkBreaks from 'remark-breaks'
+import ChatMarkdown from './ChatMarkdown'
 import { useAuth, getAuthHeaders } from '@/lib/auth'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
@@ -25,6 +24,40 @@ export default function ChatTab({ handle }) {
   const [showStarters, setShowStarters] = useState(true)
   const [copiedIdx, setCopiedIdx] = useState(null)
   const scrollContainerRef = useRef(null)
+  const [expanded, setExpanded] = useState(false)
+  const panelRef = useRef(null)
+
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const resize = () => {
+      const panel = panelRef.current
+      if (!panel || !viewport) return
+      panel.style.setProperty('--chat-height', viewport.height + 'px')
+      panel.style.setProperty('--chat-top', viewport.offsetTop + 'px')
+      if (!expanded && panel.contains(document.activeElement) && window.innerWidth < 768) {
+        panel.scrollIntoView({ block: 'end' })
+      }
+    }
+    resize()
+    viewport?.addEventListener('resize', resize)
+    viewport?.addEventListener('scroll', resize)
+    return () => {
+      viewport?.removeEventListener('resize', resize)
+      viewport?.removeEventListener('scroll', resize)
+    }
+  }, [expanded, isAuthenticated, authLoading])
+
+  useEffect(() => {
+    if (!expanded) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const close = e => { if (e.key === 'Escape') setExpanded(false) }
+    window.addEventListener('keydown', close)
+    return () => {
+      document.body.style.overflow = previous
+      window.removeEventListener('keydown', close)
+    }
+  }, [expanded])
 
   const isSelf = Boolean(
     account?.tracked_handle &&
@@ -33,8 +66,13 @@ export default function ChatTab({ handle }) {
   )
 
   const starterPrompts = useMemo(() => {
+    const training = [
+      { label: 'Problema pendiente', prompt: `Recomienda un problema de Codeforces que ${handle} aún no haya resuelto, adecuado a su nivel.` },
+      { label: 'Recursos para aprender', prompt: `Sugiere recursos verificados, un video o un diagrama para un tema poco practicado por ${handle}.` },
+    ]
     if (isSelf) {
       return [
+        ...training,
         { label: '📊 Analiza mi perfil a fondo', prompt: 'Analiza mi perfil a fondo: fortalezas, ritmo reciente y qué mejorar primero.' },
         { label: '💎 Dame un consejo millonario', prompt: 'Dame un consejo millonario y directo basado en mi cuello de botella real.' },
         { label: '🎯 Recomiéndame qué practicar', prompt: 'Recomiéndame exactamente qué temas y rango de dificultad practicar esta semana.' },
@@ -44,6 +82,7 @@ export default function ChatTab({ handle }) {
       ]
     }
     return [
+      ...training,
       { label: '📊 Analiza su perfil a fondo', prompt: `Analiza el perfil de ${handle} a fondo: fortalezas, actividad reciente y oportunidades.` },
       { label: '💎 Consejo millonario', prompt: `Dame un consejo millonario para que ${handle} suba su nivel más rápido.` },
       { label: '🎯 Qué debería practicar', prompt: `Recomienda qué temas y rango de rating debería practicar ${handle} esta semana.` },
@@ -104,7 +143,7 @@ export default function ChatTab({ handle }) {
     const el = scrollContainerRef.current
     if (!el) return
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-  }, [messages, loading])
+  }, [messages, loading, expanded])
 
   const sendMessage = async (overrideText) => {
     const text = (overrideText ?? input).trim()
@@ -247,10 +286,12 @@ export default function ChatTab({ handle }) {
 
   const quotaExhausted = quota !== null && quota.remaining <= 0
 
-  return (
-    <div className="flex h-[580px] flex-col overflow-hidden rounded-xl border border-hairline/60 bg-canvas">
+  const panel = (
+    <div ref={panelRef} className={`flex min-w-0 flex-col overflow-hidden border border-hairline/60 bg-canvas ${expanded
+      ? 'fixed inset-x-0 top-[var(--chat-top,0px)] z-[100] h-[var(--chat-height,100dvh)]'
+      : 'h-[calc(var(--chat-height,100dvh)-1rem)] rounded-xl md:h-[clamp(680px,80dvh,1100px)]'}`}>
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/60 bg-surface-card px-4 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline/60 bg-surface-card px-3 py-2.5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 ring-1 ring-primary/20">
             <Sparkles className="h-4 w-4 text-primary" />
@@ -258,7 +299,7 @@ export default function ChatTab({ handle }) {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-body-md font-semibold text-on-surface">TrackingCF AI</span>
-              <span className="rounded-sm bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-semibold">
+              <span className="hidden sm:inline rounded-sm bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-semibold">
                 Coach
               </span>
             </div>
@@ -288,13 +329,17 @@ export default function ChatTab({ handle }) {
             disabled={loading}
             className="h-8 text-xs gap-1.5 text-muted hover:text-on-surface"
           >
-            <RefreshCcw className="h-3.5 w-3.5" /> Reiniciar
+            <RefreshCcw className="h-3.5 w-3.5" /> <span className="sr-only sm:not-sr-only">Reiniciar</span>
+          </Button>
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setExpanded(v => !v)}
+            aria-label={expanded ? 'Restaurar chat' : 'Pantalla completa'} title={expanded ? 'Restaurar chat (Esc)' : 'Pantalla completa'}>
+            {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </Button>
         </div>
       </div>
 
       {/* Messages area */}
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-4">
         {messages.map((msg, i) => {
           const isLast = i === messages.length - 1
           const hasQuickReplies =
@@ -310,7 +355,7 @@ export default function ChatTab({ handle }) {
                 )}
 
                 <div
-                  className={`group relative max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${
+                  className={`group relative min-w-0 max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${
                     msg.role === 'user'
                       ? 'bg-primary text-on-primary rounded-tr-sm'
                       : 'bg-surface-card border border-hairline/60 rounded-tl-sm'
@@ -319,7 +364,7 @@ export default function ChatTab({ handle }) {
                   {msg.role === 'model' ? (
                     <>
                       <div className="prose prose-sm dark:prose-invert max-w-none break-words prose-p:leading-relaxed prose-ul:my-1.5 prose-li:my-0.5 prose-code:before:content-none prose-code:after:content-none">
-                        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{msg.content}</ReactMarkdown>
+                        <ChatMarkdown content={msg.content} />
                       </div>
                       {i > 0 && (
                         <div className="mt-1.5 flex justify-end">
@@ -400,7 +445,7 @@ export default function ChatTab({ handle }) {
 
       {/* Starter quick-action chips */}
       {showStarters && !quotaExhausted && (
-        <div className="border-t border-hairline/60 bg-surface-card/80 px-4 py-2.5">
+        <div className="max-h-[24%] shrink-0 overflow-y-auto border-t border-hairline/60 bg-surface-card/80 px-4 py-2.5">
           <p className="text-[11px] uppercase tracking-wider text-muted font-medium mb-2">
             Acciones rápidas
           </p>
@@ -421,7 +466,7 @@ export default function ChatTab({ handle }) {
       )}
 
       {/* Input footer */}
-      <div className="border-t border-hairline/60 bg-surface-card px-4 py-3">
+      <div className="shrink-0 border-t border-hairline/60 bg-surface-card px-3 py-3">
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -439,7 +484,7 @@ export default function ChatTab({ handle }) {
           >
             {showStarters ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
           </Button>
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <Input
               value={input}
               maxLength={MAX_CHARS}
@@ -450,7 +495,7 @@ export default function ChatTab({ handle }) {
                   : `Pregunta sobre ${handle}...`
               }
               disabled={loading || quotaExhausted}
-              className="h-9 text-sm pr-14"
+              className="h-9 text-base md:text-sm pr-14"
             />
             {input.length > 300 && (
               <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-muted">
@@ -470,4 +515,5 @@ export default function ChatTab({ handle }) {
       </div>
     </div>
   )
+  return expanded ? createPortal(panel, document.body) : panel
 }

@@ -3,7 +3,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 
-const COLORS = ['#0066cc', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899']
+const tagColor = index => `hsl(${(210 + index * 137.508) % 360}, 72%, 55%)`
+const percentage = new Intl.NumberFormat('es-PE', { style: 'percent', maximumSignificantDigits: 3 })
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload?.length) return <div className="rounded-lg border border-hairline/60 bg-canvas px-2.5 py-1.5 text-xs"><p className="font-medium text-[10px]">{label}</p>{payload.map((e, i) => <p key={i} style={{ color: e.color }} className="text-[10px] font-mono">{e.name}: {e.value}</p>)}</div>
   return null
@@ -33,7 +34,8 @@ export default function ChartView({ stats }) {
   }
 
   const progressData = getLast7(temporalProgress)
-  const tagsData = (topTags || []).slice(0, 6)
+  const tagsData = topTags || []
+  const totalTags = tagsData.reduce((total, item) => total + item.count, 0)
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -59,16 +61,49 @@ export default function ChartView({ stats }) {
         </LineChart></ResponsiveContainer></div></CardContent>
       </Card>
 
-      {tagsData.length > 0 && (
-        <Card className="md:col-span-2 border-hairline">
-          <CardHeader className="p-3 pb-1"><CardTitle className="text-xs">Tags Más Frecuentes</CardTitle></CardHeader>
-          <CardContent className="p-3"><div className="h-[240px]"><ResponsiveContainer width="100%" height="100%"><PieChart>
-            <Pie data={tagsData} dataKey="count" nameKey="tag" cx="50%" cy="50%" outerRadius={80} innerRadius={35}
-              label={({ tag, percent }) => `${tag} ${(percent * 100).toFixed(0)}%`} labelLine={false}>
-              {tagsData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-            </Pie>
-            <Tooltip content={<CustomTooltip />} />
-          </PieChart></ResponsiveContainer></div></CardContent>
+      {totalTags > 0 && (
+        <Card className="min-w-0 md:col-span-2 border-hairline">
+          <CardHeader className="p-3 pb-1">
+            <CardTitle className="text-xs">Distribución de etiquetas</CardTitle>
+            <p className="text-xs text-muted-foreground">Porcentajes sobre {totalTags} apariciones. Un problema puede tener varias etiquetas.</p>
+          </CardHeader>
+          <CardContent className="grid items-center gap-3 p-3 md:grid-cols-2">
+            <div className="relative h-56 min-w-0 md:h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={tagsData} dataKey="count" nameKey="tag" outerRadius="96%" innerRadius="62%" stroke="none">
+                    {tagsData.map(({ tag }, i) => <Cell key={tag} fill={tagColor(i)} />)}
+                  </Pie>
+                  <Tooltip content={<CustomTooltip />} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-2xl font-semibold tabular-nums">{tagsData.length}</span>
+                <span className="text-xs text-muted-foreground">{tagsData.length === 1 ? 'etiqueta' : 'etiquetas'}</span>
+              </div>
+            </div>
+            <div className="max-h-72 min-w-0 overflow-y-auto pr-2" tabIndex={0} role="region" aria-label="Frecuencias por etiqueta">
+              <table className="w-full text-right text-xs tabular-nums">
+                <thead className="text-muted-foreground">
+                  <tr><th className="text-left">Etiqueta</th><th>Cantidad</th><th>%</th></tr>
+                </thead>
+                <tbody className="divide-y divide-hairline">
+                  {tagsData.map(({ tag, count }, i) => (
+                    <tr key={tag}>
+                      <th scope="row" className="py-2 pr-2 text-left font-normal">
+                        <span className="flex items-center gap-2 [overflow-wrap:anywhere]">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: tagColor(i) }} />
+                          {tag}
+                        </span>
+                      </th>
+                      <td>{count}</td>
+                      <td className="pl-2 whitespace-nowrap">{percentage.format(count / totalTags)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
         </Card>
       )}
     </div>
