@@ -1,6 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback } from 'react'
+import { useSearchParams, useRouter, usePathname } from 'next/navigation'
+import { useAuth } from '@/lib/auth'
 import ProfileGeneralTab from './tabs/ProfileGeneralTab'
 import GeneralTab from './tabs/GeneralTab'
 import SubmissionsTable from './tabs/SubmissionsTable'
@@ -19,7 +21,21 @@ export default function UserTabs({
   hasTracking = true,
   defaultTab = 'general',
 }) {
-  const [activeTab, setActiveTab] = useState(defaultTab)
+  const { account } = useAuth()
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const activeTab = params.get('tab') || defaultTab
+  const ownAccount = Boolean(account?.username && account.username.toLowerCase() === accountProfile?.username?.toLowerCase())
+  const generalChat = ownAccount && (!account.tracked_handle || account.tracking_status === 'pending_approval')
+  const canChat = hasTracking || ownAccount
+  const chatHandle = generalChat ? '' : (handle || (ownAccount ? account.tracked_handle : ''))
+  const setActiveTab = id => {
+    const next = new URLSearchParams(params)
+    if (id === defaultTab) next.delete('tab')
+    else next.set('tab', id)
+    router.push(next.size ? `${pathname}?${next}` : pathname, { scroll: false })
+  }
 
   const tabs = [
     { id: 'general', label: 'General', icon: User },
@@ -29,12 +45,16 @@ export default function UserTabs({
           { id: 'submissions', label: 'Envíos', icon: List },
           { id: 'metrics', label: 'Métricas', icon: BarChart2 },
           { id: 'contests', label: 'Contests', icon: Trophy },
-          { id: 'chat', label: 'Chat AI', icon: MessageSquare },
         ]
       : []),
+    ...(canChat ? [{ id: 'chat', label: 'Chat IA', icon: MessageSquare }] : []),
   ]
 
   const currentTab = tabs.some((t) => t.id === activeTab) ? activeTab : 'general'
+  // AnimatePresence can mount the chat after the outgoing tab finishes its exit.
+  const chatRef = useCallback(node => {
+    node?.scrollIntoView({ block: 'start' })
+  }, [])
 
   return (
     <div className="w-full space-y-5">
@@ -44,6 +64,8 @@ export default function UserTabs({
           return (
             <button
               key={id}
+              aria-label={label}
+              aria-pressed={active}
               onClick={() => setActiveTab(id)}
               className={`relative flex items-center gap-1.5 px-4 py-2 text-body-md font-medium rounded-lg transition-all whitespace-nowrap ${
                 active ? 'text-on-primary' : 'text-muted hover:text-on-surface'
@@ -87,8 +109,10 @@ export default function UserTabs({
           {currentTab === 'contests' && hasTracking && (
             <ContestsTab handle={handle} />
           )}
-          {currentTab === 'chat' && hasTracking && (
-            <ChatTab handle={handle} userAvatar={user?.avatar_url} />
+          {currentTab === 'chat' && canChat && (
+            <div id="profile-chat" ref={chatRef} className="scroll-mt-16">
+              <ChatTab key={JSON.stringify([account?.id,chatHandle])} handle={chatHandle} />
+            </div>
           )}
         </motion.div>
       </AnimatePresence>

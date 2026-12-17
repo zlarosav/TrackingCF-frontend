@@ -13,6 +13,7 @@ const navItems = [
   { href: "/contests", label: "Contests" },
   { href: "/resources", label: "Recursos" },
   { href: "/community", label: "Comunidad" },
+  { href: null, label: "Chat IA" },
   { href: "/about", label: "Acerca de" },
 ]
 
@@ -24,6 +25,20 @@ export function SiteHeader() {
   const router = useRouter()
   const { account, isAuthenticated, loading, logout } = useAuth()
   const menuRef = React.useRef(null)
+  const chatNotice = React.useRef(null)
+  const openChat = () => {
+    close()
+    if (!isAuthenticated || !account?.username) {
+      chatNotice.current?.showModal()
+      return
+    }
+    const path = `/u/${encodeURIComponent(account.username)}`
+    if (pathname === path && new URLSearchParams(window.location.search).get('tab') === 'chat') {
+      document.getElementById('profile-chat')?.scrollIntoView({ block: 'start' })
+      return
+    }
+    router.push(`${path}?tab=chat`)
+  }
 
   React.useEffect(() => {
     const onDocClick = (e) => {
@@ -50,6 +65,12 @@ export function SiteHeader() {
           </Link>
           <nav className="hidden lg:flex items-center gap-1">
             {navItems.map(({ href, label }) => {
+              if (!href) return (
+                <button key={label} type="button" disabled={loading} onClick={openChat}
+                  className="px-2.5 py-1.5 text-nav-link text-body hover:text-on-surface rounded-sm whitespace-nowrap">
+                  {label}
+                </button>
+              )
               const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href)
               return (
                 <Link
@@ -169,7 +190,7 @@ export function SiteHeader() {
       {isOpen && (
         <div className="lg:hidden border-t border-hairline/60 bg-canvas">
           <nav className="mx-auto max-w-[1440px] flex flex-col gap-0.5 px-5 py-3">
-            {navItems.map(({ href, label }) => (
+            {navItems.map(({ href, label }) => href ? (
               <Link
                 key={href}
                 href={href}
@@ -178,6 +199,11 @@ export function SiteHeader() {
               >
                 {label}
               </Link>
+            ) : (
+              <button key={label} type="button" disabled={loading} onClick={openChat}
+                className="px-3 py-2.5 text-left text-body-md text-body hover:text-on-surface hover:bg-surface-card rounded-md">
+                {label}
+              </button>
             ))}
             <div className="mt-2 pt-2 border-t border-hairline/60 flex flex-col gap-1">
               {!loading && !isAuthenticated && (
@@ -236,6 +262,18 @@ export function SiteHeader() {
           </nav>
         </div>
       )}
+      <dialog ref={chatNotice} aria-labelledby="chat-access-title"
+        className="m-auto w-[min(92vw,26rem)] rounded-xl border border-hairline bg-surface-card p-6 text-on-surface shadow-xl backdrop:bg-black/60">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="chat-access-title" className="text-lg font-semibold">Accede a Chat IA</h2>
+          <button type="button" aria-label="Cerrar" onClick={() => chatNotice.current.close()}><X size={18} /></button>
+        </div>
+        <p className="my-4 text-sm text-body">Necesitas una cuenta de TrackingCF para conversar con nuestro asistente de programación competitiva.</p>
+        <div className="flex flex-wrap gap-2 text-sm">
+          <Link href="/login" onClick={() => chatNotice.current.close()} className="rounded-md border border-hairline px-3 py-2">Iniciar sesión</Link>
+          <Link href="/registro" onClick={() => chatNotice.current.close()} className="rounded-md bg-primary px-3 py-2 font-medium text-on-primary">Registrarme</Link>
+        </div>
+      </dialog>
     </header>
   )
 }

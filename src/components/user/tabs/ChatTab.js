@@ -14,7 +14,7 @@ import { useAuth, getAuthHeaders } from '@/lib/auth'
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'
 const MAX_CHARS = 400
 
-export default function ChatTab({ handle }) {
+export default function ChatTab({ handle = '' }) {
   const { token, account, isAuthenticated, loading: authLoading } = useAuth()
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
@@ -26,6 +26,9 @@ export default function ChatTab({ handle }) {
   const scrollContainerRef = useRef(null)
   const [expanded, setExpanded] = useState(false)
   const panelRef = useRef(null)
+  const general = !handle
+  const sessionKey = `chat_session_${account?.id}_${handle || '@general'}`
+  const viewer = account?.tracking_status === 'pending_approval' ? null : account?.tracked_handle
 
   useEffect(() => {
     const viewport = window.visualViewport
@@ -60,12 +63,19 @@ export default function ChatTab({ handle }) {
   }, [expanded])
 
   const isSelf = Boolean(
-    account?.tracked_handle &&
+    viewer &&
       handle &&
-      account.tracked_handle.toLowerCase() === handle.toLowerCase()
+      viewer.toLowerCase() === handle.toLowerCase()
   )
 
   const starterPrompts = useMemo(() => {
+    if (general) return [
+      { label: 'Plan de estudio', prompt: 'Ayúdame a crear un plan de programación competitiva según mi nivel.' },
+      { label: 'Problema para practicar', prompt: 'Recomiéndame un problema de Codeforces para principiantes.' },
+      { label: 'Explicar un algoritmo', prompt: 'Explícame búsqueda binaria con un ejemplo en C++.' },
+      { label: 'Revisar código', prompt: 'Quiero que revises mi código. ¿Qué información necesitas?' },
+      { label: 'Recursos para aprender', prompt: 'Recomiéndame recursos para empezar en programación competitiva.' },
+    ]
     const training = [
       { label: 'Problema pendiente', prompt: `Recomienda un problema de Codeforces que ${handle} aún no haya resuelto, adecuado a su nivel.` },
       { label: 'Recursos para aprender', prompt: `Sugiere recursos verificados, un video o un diagrama para un tema poco practicado por ${handle}.` },
@@ -90,37 +100,41 @@ export default function ChatTab({ handle }) {
       { label: '🏆 Compáralo con el Top 1', prompt: `Compara a ${handle} con el Top 1 de TrackingCF usando sus métricas reales.` },
       { label: '🧠 Puntos débiles en tags', prompt: `Detecta los puntos débiles en tags de ${handle} y qué temas le falta reforzar.` },
     ]
-  }, [handle, isSelf])
+  }, [general, handle, isSelf])
 
   const welcomeMessage = useMemo(
     () => ({
       role: 'model',
-      content: isSelf
-        ? `¡Hola **${handle}**! Tengo todo el contexto de tu perfil, tus últimos envíos, racha, historial de contests y tu posición en TrackingCF. Elige una opción o pregúntame lo que quieras.`
-        : `¡Hola! Tengo todo el contexto del perfil de **${handle}** (envíos recientes, racha, historial de rating, tags y posición en el ranking). Elige una opción o escríbeme tu pregunta.`,
+      content: general
+        ? 'Puedo explicarte algoritmos, revisar código y ayudarte a elegir ejercicios. Cuéntame qué estás practicando y cuál es tu nivel.'
+        : isSelf
+          ? `¡Hola **${handle}**! Podemos analizar tu práctica, tu evolución o buscar un problema pendiente para ti.`
+          : `Este chat está dedicado a **${handle}**. Puedes preguntar por su progreso, explorar sus fortalezas o buscar un problema para su nivel.`,
       suggestions: [],
     }),
-    [handle, isSelf]
+    [general, handle, isSelf]
   )
 
   useEffect(() => {
-    if (!isAuthenticated || !token || !handle || !account?.id) return
-    const key = `chat_session_${account.id}_${handle}`
-    let sid = localStorage.getItem(key)
+    if (!isAuthenticated || !token || !account?.id) return
+    let sid = localStorage.getItem(sessionKey)
     if (!sid) {
-      sid = `${account.id}_${Math.random().toString(36).substring(2, 10)}`
-      localStorage.setItem(key, sid)
+      sid = `${account.id}_${crypto.randomUUID()}`
+      localStorage.setItem(sessionKey, sid)
     }
-    setSessionId(sid)
 
     let active = true
     ;(async () => {
       try {
-        const r = await fetch(`${API_URL}/chat/history/${encodeURIComponent(sid)}`, {
+        const r = await fetch(`${API_URL}/chat/history/${encodeURIComponent(sid)}?handle=${encodeURIComponent(handle)}`, {
           headers: getAuthHeaders(token),
         })
         const d = await r.json()
         if (!active) return
+        if (r.status === 400 && /^[0-9a-f]{20}$/.test(sid)) {
+          sid = `${account.id}_${crypto.randomUUID()}`
+          localStorage.setItem(sessionKey, sid)
+        }
         if (d.quota) setQuota(d.quota)
         if (d.success && Array.isArray(d.history) && d.history.length > 0) {
           setMessages(d.history.map((m) => ({ role: m.role, content: m.message, suggestions: [] })))
@@ -131,13 +145,15 @@ export default function ChatTab({ handle }) {
         }
       } catch (_) {
         if (active) setMessages([welcomeMessage])
+      } finally {
+        if (active) setSessionId(sid)
       }
     })()
 
     return () => {
       active = false
     }
-  }, [isAuthenticated, token, handle, account?.id, welcomeMessage])
+  }, [isAuthenticated, token, handle, account?.id, sessionKey, welcomeMessage])
 
   useEffect(() => {
     const el = scrollContainerRef.current
@@ -211,13 +227,13 @@ export default function ChatTab({ handle }) {
           'Content-Type': 'application/json',
           ...getAuthHeaders(token),
         },
-        body: JSON.stringify({ sessionId }),
+        body: JSON.stringify({ sessionId, handle }),
       })
       const d = await r.json()
       if (d.success) {
-        const ns = d.newSessionId || `${account.id}_${Math.random().toString(36).substring(2, 10)}`
+        const ns = d.newSessionId || `${account.id}_${crypto.randomUUID()}`
         setSessionId(ns)
-        localStorage.setItem(`chat_session_${account.id}_${handle}`, ns)
+        localStorage.setItem(sessionKey, ns)
         setMessages([welcomeMessage])
         setShowStarters(true)
       }
@@ -289,7 +305,7 @@ export default function ChatTab({ handle }) {
   const panel = (
     <div ref={panelRef} className={`flex min-w-0 flex-col overflow-hidden border border-hairline/60 bg-canvas ${expanded
       ? 'fixed inset-x-0 top-[var(--chat-top,0px)] z-[100] h-[var(--chat-height,100dvh)]'
-      : 'h-[calc(var(--chat-height,100dvh)-1rem)] rounded-xl md:h-[clamp(680px,80dvh,1100px)]'}`}>
+      : 'h-[calc(var(--chat-height,100dvh)-4rem)] rounded-xl md:h-[clamp(780px,92dvh,1400px)]'}`}>
       {/* Header */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline/60 bg-surface-card px-3 py-2.5">
         <div className="flex items-center gap-2.5">
@@ -304,7 +320,9 @@ export default function ChatTab({ handle }) {
               </span>
             </div>
             <p className="text-[11px] text-muted leading-none mt-0.5">
-              Analizando a <span className="font-medium text-on-surface">{handle}</span>
+              {general ? `Chat general · @${account.username}` : isSelf
+                ? `Tu asistente personal · @${account.username}`
+                : `Analizando el perfil de ${handle}`}
             </p>
           </div>
         </div>
@@ -326,7 +344,7 @@ export default function ChatTab({ handle }) {
             variant="ghost"
             size="sm"
             onClick={handleReset}
-            disabled={loading}
+            disabled={loading || !sessionId}
             className="h-8 text-xs gap-1.5 text-muted hover:text-on-surface"
           >
             <RefreshCcw className="h-3.5 w-3.5" /> <span className="sr-only sm:not-sr-only">Reiniciar</span>
@@ -339,6 +357,14 @@ export default function ChatTab({ handle }) {
       </div>
 
       {/* Messages area */}
+      {general && (
+        <div className="shrink-0 border-b border-hairline/60 px-4 py-2 text-xs text-muted">
+          {account.tracking_status === 'pending_approval'
+            ? 'Tu solicitud de tracking está pendiente. Puedes usar el chat general mientras tanto.'
+            : 'Vincula Codeforces para recibir análisis personalizados.'}{' '}
+          <Link href="/configuracion" className="text-primary underline">Configuración</Link>
+        </div>
+      )}
       <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-4">
         {messages.map((msg, i) => {
           const isLast = i === messages.length - 1
@@ -492,9 +518,9 @@ export default function ChatTab({ handle }) {
               placeholder={
                 quotaExhausted
                   ? 'Alcanzaste tu límite diario de consultas. Vuelve mañana.'
-                  : `Pregunta sobre ${handle}...`
+                  : general ? 'Pregunta sobre programación competitiva…' : isSelf ? 'Pregunta sobre tu progreso…' : `Pregunta sobre ${handle}…`
               }
-              disabled={loading || quotaExhausted}
+              disabled={loading || quotaExhausted || !sessionId}
               className="h-9 text-base md:text-sm pr-14"
             />
             {input.length > 300 && (

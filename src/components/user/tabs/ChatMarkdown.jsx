@@ -1,6 +1,7 @@
 'use client'
 
 import { memo, useState } from 'react'
+import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkBreaks from 'remark-breaks'
@@ -18,7 +19,10 @@ for (const [id, grammar] of Object.entries({ cpp, python, javascript, java, go, 
   hljs.registerLanguage(id, grammar)
 }
 
-function safeURL(value) {
+const profileChat = /^\/u\/[\w.-]+\?tab=chat$/
+
+function safeURL(value, key) {
+  if (key === 'href' && profileChat.test(value)) return value
   if (['/chat/dp.svg', '/chat/bfs.svg'].includes(value)) return value
   try {
     const url = new URL(value)
@@ -39,6 +43,7 @@ function videoID(href) {
 
 function ChatLink({ href, children }) {
   const [play, setPlay] = useState(false)
+  if (profileChat.test(href)) return <Link href={href} className="text-primary underline">{children}</Link>
   if (!href || !href.startsWith('https://')) return <>{children}</>
   const id = videoID(href)
   const link = <a href={href} target="_blank" rel="noopener noreferrer" className="break-all text-primary underline">{children}</a>
